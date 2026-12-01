@@ -353,35 +353,39 @@ impl<'a> TsGen<'a> {
     }
 
     fn emit_enum(&self, w: &mut Twine, def: &Def, members: &[DefId]) {
-        if self.options.numeric_enums {
-            self.emit_numeric_enum(w, def, members);
-            return;
-        }
-
         w!(w, "export const ", def.ident.name, " = {\n");
 
-        for &member_id in members {
-            let member_def = self.hir.context.type_of(member_id);
-            w!(w, member_def.ident.name, ": \"", member_def.ident.name, "\",\n");
+        if self.options.numeric_enums {
+            for &member_id in members {
+                let member_def = self.hir.context.type_of(member_id);
+                if let DefKind::Const(const_ty) = &member_def.kind {
+                    let val = self.format_numeric(&const_ty.value, def.id);
+                    w!(w, member_def.ident.name, ": ", val, ",\n");
+                }
+            }
+        } else {
+            for &member_id in members {
+                let member_def = self.hir.context.type_of(member_id);
+                w!(w, member_def.ident.name, ": \"", member_def.ident.name, "\",\n");
+            }
         }
 
         w!(w, "} as const;\n");
         w!(w, "export type ", def.ident.name, " = (typeof ", def.ident.name, ")[keyof typeof ", def.ident.name, "];\n\n");
     }
 
-    fn emit_numeric_enum(&self, w: &mut Twine, def: &Def, members: &[DefId]) {
-        w!(w, "export const ", def.ident.name, " = {\n");
+    fn emit_bitmask(&self, w: &mut Twine, def: &Def, members: &[DefId]) {
+        w!(w, "export enum ", def.ident.name, " {\n");
 
         for &member_id in members {
             let member_def = self.hir.context.type_of(member_id);
             if let DefKind::Const(const_ty) = &member_def.kind {
                 let val = self.format_numeric(&const_ty.value, def.id);
-                w!(w, member_def.ident.name, ": ", val, ",\n");
+                w!(w, member_def.ident.name, " = ", val, ",\n");
             }
         }
 
-        w!(w, "} as const;\n");
-        w!(w, "export type ", def.ident.name, " = (typeof ", def.ident.name, ")[keyof typeof ", def.ident.name, "];\n\n");
+        w!(w, "}\n\n");
     }
 
     fn numeric_typeof(&self, value: &Numeric, def_id: DefId) -> String {
@@ -613,7 +617,7 @@ impl<'a> TsGen<'a> {
                     self.emit_const(w, def, const_ty);
                 }
             }
-            DefKind::Bitmask(bitmask_ty) => self.emit_numeric_enum(w, def, &bitmask_ty.flags),
+            DefKind::Bitmask(bitmask_ty) => self.emit_bitmask(w, def, &bitmask_ty.flags),
             DefKind::Module(_) | DefKind::Bitset(_) | DefKind::Annotation(_) | DefKind::Decl(_) => {
             }
         }

@@ -27,15 +27,24 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  Color as StringEnum,
+} from "@generated/enum_types";
+import {
   Color,
   Status,
   GappedEnum,
   NegativeEnum,
   MixedEnum,
   ENUM_CONST,
-} from "@generated/enum_types";
+} from "@generated/numeric_enums/enum_types";
 
 describe("enums", () => {
+  test("String enum has correct members", () => {
+    expect(StringEnum.RED).toBe("RED");
+    expect(StringEnum.GREEN).toBe("GREEN");
+    expect(StringEnum.BLUE).toBe("BLUE");
+  });
+
   test("Color enum has correct members", () => {
     expect(Color.RED).toBe(0);
     expect(Color.GREEN).toBe(1);

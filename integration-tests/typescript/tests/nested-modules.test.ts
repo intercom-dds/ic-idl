@@ -40,8 +40,8 @@ describe("nested modules", () => {
     });
 
     test("TopLevelEnum exists", () => {
-      expect(TopLevelEnum.FIRST).toBe(0);
-      expect(TopLevelEnum.SECOND).toBe(1);
+      expect(TopLevelEnum.FIRST).toBe("FIRST");
+      expect(TopLevelEnum.SECOND).toBe("SECOND");
     });
   });
 
@@ -54,9 +54,9 @@ describe("nested modules", () => {
     });
 
     test("Level1Enum exists", () => {
-      expect(level1.Level1Enum.A).toBe(0);
-      expect(level1.Level1Enum.B).toBe(1);
-      expect(level1.Level1Enum.C).toBe(2);
+      expect(level1.Level1Enum.A).toBe("A");
+      expect(level1.Level1Enum.B).toBe("B");
+      expect(level1.Level1Enum.C).toBe("C");
     });
   });
 

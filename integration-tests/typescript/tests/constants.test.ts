@@ -190,9 +190,9 @@ describe("constants", () => {
 
   describe("enum constants", () => {
     test("enum values", () => {
-      expect(Priority.LOW).toBe(0);
-      expect(Priority.MEDIUM).toBe(50);
-      expect(Priority.HIGH).toBe(100);
+      expect(Priority.LOW).toBe("LOW");
+      expect(Priority.MEDIUM).toBe("MEDIUM");
+      expect(Priority.HIGH).toBe("HIGH");
     });
 
     test("constant from enum", () => {

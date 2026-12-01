@@ -49,21 +49,32 @@ if (!existsSync(generatedDir)) {
   mkdirSync(generatedDir, { recursive: true });
 }
 
-const result = spawnSync([
-  compilerPath,
-  "-Wno-any-type",
-  "--typescript-out",
-  generatedDir,
-  corpusDir,
-]);
+function run_codegen(outDir, idlPath, extraArgs) {
+  const result = spawnSync([
+    compilerPath,
+    "-Wno-any-type",
+    "--typescript-out",
+    outDir,
+    idlPath,
+    ...extraArgs,
+  ]);
 
-if (result.error) {
-  console.error(`Failed to execute ${compilerPath}: ${result.error.message}`);
-  process.exit(1);
+  if (result.error) {
+    console.error(`Failed to execute ${compilerPath}: ${result.error.message}`);
+    process.exit(1);
+  }
+
+  if (result.exitCode !== 0) {
+    console.error("Failed to generate TypeScript from IDL:");
+    console.error(result.stderr.toString());
+    process.exit(1);
+  }
 }
 
-if (result.exitCode !== 0) {
-  console.error("Failed to generate TypeScript from IDL:");
-  console.error(result.stderr.toString());
-  process.exit(1);
-}
+run_codegen(generatedDir, corpusDir, []);
+
+run_codegen(
+  join(generatedDir, "numeric_enums"),
+  join(corpusDir, "enums.idl"),
+  ["--numeric-enums"]
+);

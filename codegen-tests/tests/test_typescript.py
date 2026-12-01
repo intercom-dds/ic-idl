@@ -50,11 +50,22 @@ def typescript_output_dir(request: pytest.FixtureRequest) -> Path:
 RESOLUTION_MODES = [("ESNext", "bundler"), ("nodenext", "nodenext")]
 
 
+@pytest.mark.parametrize(
+    "extra_args",
+    [
+        pytest.param([]),
+        pytest.param(["--numeric-enums"]),
+    ],
+)
 def test_typescript(
-    idl_file: Path, idl_compiler: Path, tsc: str, typescript_output_dir: Path
+    idl_file: Path,
+    idl_compiler: Path,
+    tsc: str,
+    typescript_output_dir: Path,
+    extra_args: list[str],
 ) -> None:
     ts_files = run_codegen(
-        idl_compiler, idl_file, typescript_output_dir, "typescript-out"
+        idl_compiler, idl_file, typescript_output_dir, "typescript-out", extra_args
     )
     if not ts_files:
         return
@@ -81,6 +92,6 @@ def test_typescript(
             text=True,
             timeout=60,
         )
-        assert result.returncode == 0, (
-            f"tsc failed ({resolution}):\n{result.stdout}\n{result.stderr}"
-        )
+        assert (
+            result.returncode == 0
+        ), f"tsc failed ({resolution}):\n{result.stdout}\n{result.stderr}"

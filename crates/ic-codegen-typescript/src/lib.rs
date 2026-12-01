@@ -55,6 +55,9 @@ pub struct TypeScriptOptions {
     /// Use bigint for 64-bit integers
     #[option(long)]
     pub use_bigint: bool,
+    /// Generate numeric enums
+    #[option(long)]
+    pub numeric_enums: bool,
 }
 
 #[must_use]

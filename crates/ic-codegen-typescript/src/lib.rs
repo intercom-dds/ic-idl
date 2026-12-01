@@ -50,6 +50,11 @@ const KEYWORDS: &[&str] = &[
     "symbol", "type", "unique", "unknown",
 ];
 
+pub(crate) fn strip_keyword_escape(name: &str) -> Option<&str> {
+    let s = name.strip_suffix("_")?;
+    return if KEYWORDS.contains(&s) { Some(s) } else { None };
+}
+
 #[derive(Command, Clone, Debug, Default)]
 pub struct TypeScriptOptions {
     /// Use bigint for 64-bit integers

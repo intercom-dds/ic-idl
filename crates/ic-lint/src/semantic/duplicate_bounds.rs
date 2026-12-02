@@ -79,35 +79,23 @@ fn bound_edge(name: &str) -> Option<BoundEdge> {
 
 #[derive(Default)]
 struct BoundAnnotations<'a> {
-    min: Option<&'a Ann>,
-    max: Option<&'a Ann>,
-    exclusive_minimum: Option<&'a Ann>,
-    exclusive_maximum: Option<&'a Ann>,
+    lower: Option<&'a Ann>,
+    upper: Option<&'a Ann>,
     range: Option<&'a Ann>,
     collisions: Vec<(&'a Ann, &'a Ann, BoundEdge)>,
 }
 
 impl<'a> BoundAnnotations<'a> {
     fn has_any(&self) -> bool {
-        self.min.is_some()
-            || self.max.is_some()
-            || self.exclusive_minimum.is_some()
-            || self.exclusive_maximum.is_some()
-            || self.range.is_some()
+        self.lower.is_some() || self.upper.is_some() || self.range.is_some()
     }
 
     fn collect(ctx: &ic_hir::Context, annotations: &'a [Ann]) -> Self {
         let mut result = Self {
-            min: builtin_annotation(ctx, annotations, "min"),
-            max: builtin_annotation(ctx, annotations, "max"),
-            exclusive_minimum: builtin_annotation(ctx, annotations, "exclusive_minimum"),
-            exclusive_maximum: builtin_annotation(ctx, annotations, "exclusive_maximum"),
             range: builtin_annotation(ctx, annotations, "range"),
-            collisions: Vec::new(),
+            ..Self::default()
         };
 
-        let mut lower: Option<&'a Ann> = None;
-        let mut upper: Option<&'a Ann> = None;
         for annotation in annotations {
             let Some(def) = builtin_annotation_def(ctx, annotation) else {
                 continue;
@@ -116,16 +104,23 @@ impl<'a> BoundAnnotations<'a> {
                 continue;
             };
             let occupied = match edge {
-                BoundEdge::Lower => &mut lower,
-                BoundEdge::Upper => &mut upper,
+                BoundEdge::Lower => &mut result.lower,
+                BoundEdge::Upper => &mut result.upper,
             };
-            if let Some(previous) = occupied
-                && builtin_annotation_def(ctx, previous)
-                    .is_some_and(|previous_def| previous_def.ident.name != def.ident.name)
+            let Some(first) = *occupied else {
+                *occupied = Some(annotation);
+                continue;
+            };
+            let already_reported = result
+                .collisions
+                .iter()
+                .any(|&(_, _, collided)| collided == edge);
+            if !already_reported
+                && builtin_annotation_def(ctx, first)
+                    .is_some_and(|first_def| first_def.ident.name != def.ident.name)
             {
-                result.collisions.push((previous, annotation, edge));
+                result.collisions.push((first, annotation, edge));
             }
-            *occupied = Some(annotation);
         }
 
         result
@@ -133,6 +128,17 @@ impl<'a> BoundAnnotations<'a> {
 }
 
 impl DuplicateBounds<'_> {
+    fn builtin_name(&self, annotation: &Ann) -> Option<&str> {
+        builtin_annotation_def(&self.hir.context, annotation).map(|def| def.ident.name.as_str())
+    }
+
+    fn range_help(&self, other: &Ann) -> String {
+        match self.builtin_name(other) {
+            Some("min" | "max") => "use either @range or @min/@max, not both".to_string(),
+            _ => format!("use either @range or @{}, not both", other.ident.name),
+        }
+    }
+
     fn check_bounds(&self, annotations: &[Ann], ty: &ic_hir::hir::Ty, location: &str) {
         let local = BoundAnnotations::collect(&self.hir.context, annotations);
 
@@ -140,13 +146,10 @@ impl DuplicateBounds<'_> {
             self.report_same_edge_conflict(first, second, edge, location);
         }
 
-        if local.range.is_some()
-            && (local.min.is_some()
-                || local.exclusive_minimum.is_some()
-                || local.max.is_some()
-                || local.exclusive_maximum.is_some())
+        if let Some(range) = local.range
+            && let Some(other) = local.lower.or(local.upper)
         {
-            self.report_range_with_min_max(&local);
+            self.report_range_with_min_max(range, other);
             return;
         }
 
@@ -173,67 +176,45 @@ impl DuplicateBounds<'_> {
             };
 
             let typedef_bounds = BoundAnnotations::collect(&self.hir.context, &def.annotations);
+            let typedef_name = def.ident.name.as_str();
 
-            for local_ann in [local.min, local.exclusive_minimum].into_iter().flatten() {
-                for typedef_ann in [typedef_bounds.min, typedef_bounds.exclusive_minimum]
-                    .into_iter()
-                    .flatten()
+            if let Some(local_range) = local.range {
+                if let Some(typedef_ann) = typedef_bounds
+                    .range
+                    .or(typedef_bounds.lower)
+                    .or(typedef_bounds.upper)
                 {
-                    self.report_edge_pair(
-                        local_ann,
-                        typedef_ann,
-                        &def.ident.name,
-                        location,
-                        "lower",
-                    );
+                    self.report_edge_pair(local_range, typedef_ann, typedef_name, location, "");
                 }
-                if let Some(typedef_ann) = typedef_bounds.range {
-                    self.report_edge_pair(
-                        local_ann,
-                        typedef_ann,
-                        &def.ident.name,
-                        location,
-                        "lower",
-                    );
-                }
-            }
-
-            for local_ann in [local.max, local.exclusive_maximum].into_iter().flatten() {
-                for typedef_ann in [typedef_bounds.max, typedef_bounds.exclusive_maximum]
-                    .into_iter()
-                    .flatten()
-                {
-                    self.report_edge_pair(
-                        local_ann,
-                        typedef_ann,
-                        &def.ident.name,
-                        location,
-                        "upper",
-                    );
-                }
-                if let Some(typedef_ann) = typedef_bounds.range {
-                    self.report_edge_pair(
-                        local_ann,
-                        typedef_ann,
-                        &def.ident.name,
-                        location,
-                        "upper",
-                    );
-                }
-            }
-
-            if let Some(local_ann) = local.range {
-                for typedef_ann in [
-                    typedef_bounds.range,
-                    typedef_bounds.min,
-                    typedef_bounds.exclusive_minimum,
-                    typedef_bounds.max,
-                    typedef_bounds.exclusive_maximum,
-                ]
-                .into_iter()
-                .flatten()
-                {
-                    self.report_edge_pair(local_ann, typedef_ann, &def.ident.name, location, "");
+            } else {
+                let mut range_reported = false;
+                for (local_ann, typedef_ann, edge_word) in [
+                    (local.lower, typedef_bounds.lower, "lower"),
+                    (local.upper, typedef_bounds.upper, "upper"),
+                ] {
+                    let Some(local_ann) = local_ann else {
+                        continue;
+                    };
+                    if let Some(typedef_ann) = typedef_ann {
+                        self.report_edge_pair(
+                            local_ann,
+                            typedef_ann,
+                            typedef_name,
+                            location,
+                            edge_word,
+                        );
+                    } else if let Some(typedef_range) = typedef_bounds.range
+                        && !range_reported
+                    {
+                        self.report_edge_pair(
+                            local_ann,
+                            typedef_range,
+                            typedef_name,
+                            location,
+                            edge_word,
+                        );
+                        range_reported = true;
+                    }
                 }
             }
 
@@ -284,25 +265,13 @@ impl DuplicateBounds<'_> {
     ) {
         let local_name = format!("@{}", local.ident.name);
         let typedef_label = format!("@{}", typedef.ident.name);
-        let ctx = &self.hir.context;
-        let local_def = builtin_annotation_def(ctx, local);
-        let typedef_def = builtin_annotation_def(ctx, typedef);
+        let local_builtin = self.builtin_name(local);
+        let typedef_builtin = self.builtin_name(typedef);
 
-        if local_def.is_some_and(|local_def| {
-            typedef_def.is_some_and(|typedef_def| typedef_def.ident.name == local_def.ident.name)
-        }) {
+        if local_builtin.is_some() && local_builtin == typedef_builtin {
             self.report_duplicate(&local_name, local, typedef, typedef_name, location);
-        } else if local_def.is_some_and(|def| def.ident.name == "range")
-            || typedef_def.is_some_and(|def| def.ident.name == "range")
-        {
-            self.report_conflict_with_range(
-                &local_name,
-                local,
-                typedef,
-                typedef_name,
-                location,
-                &typedef_label,
-            );
+        } else if local_builtin == Some("range") || typedef_builtin == Some("range") {
+            self.report_conflict_with_range(local, typedef, typedef_name, location);
         } else {
             Self::report(
                 self.ctx,
@@ -324,14 +293,7 @@ impl DuplicateBounds<'_> {
         }
     }
 
-    fn report_range_with_min_max(&self, bounds: &BoundAnnotations<'_>) {
-        let range_ann = bounds.range.unwrap();
-        let other_ann = bounds
-            .min
-            .or(bounds.exclusive_minimum)
-            .or(bounds.max)
-            .or(bounds.exclusive_maximum)
-            .unwrap();
+    fn report_range_with_min_max(&self, range_ann: &Ann, other_ann: &Ann) {
         let other_name = format!("@{}", other_ann.ident.name);
 
         Self::report(
@@ -343,7 +305,7 @@ impl DuplicateBounds<'_> {
             .label(
                 Label::new(other_ann.ident.span).message(format!("{other_name} annotation here")),
             )
-            .help("use either @range or @min/@max, not both"),
+            .help(self.range_help(other_ann)),
         );
     }
 
@@ -377,21 +339,24 @@ impl DuplicateBounds<'_> {
 
     fn report_conflict_with_range(
         &self,
-        local_name: &str,
         local: &Ann,
         typedef: &Ann,
         typedef_name: &str,
         location: &str,
-        typedef_label: &str,
     ) {
-        let (first, second) = if local_name == "@range" {
-            let second = match typedef_label {
-                "@min" | "@max" => "@min or @max".to_string(),
-                other => other.to_string(),
+        let (first, second, other) = if self.builtin_name(local) == Some("range") {
+            let second = match self.builtin_name(typedef) {
+                Some("min" | "max") => "@min or @max".to_string(),
+                Some("range") => "@range".to_string(),
+                _ => format!("@{}", typedef.ident.name),
             };
-            ("@range".to_string(), second)
+            ("@range".to_string(), second, typedef)
         } else {
-            (local_name.to_string(), "@range".to_string())
+            (
+                format!("@{}", local.ident.name),
+                "@range".to_string(),
+                local,
+            )
         };
 
         Self::report(
@@ -404,7 +369,7 @@ impl DuplicateBounds<'_> {
                 Label::new(typedef.ident.span)
                     .message(format!("conflicting annotation on `{typedef_name}`")),
             )
-            .help("use either @range or @min/@max, not both"),
+            .help(self.range_help(other)),
         );
     }
 }

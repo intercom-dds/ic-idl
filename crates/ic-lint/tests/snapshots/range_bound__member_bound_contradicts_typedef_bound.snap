@@ -14,4 +14,4 @@ expression: test_lint_hir(source)
    │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ min value here
  6 │ };
 
-  ? ensure @min is less than or equal to @max
+  ? ensure @ext::exclusive_minimum is less than or equal to @max

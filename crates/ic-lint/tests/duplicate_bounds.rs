@@ -392,3 +392,49 @@ valuetype Foo {
 ";
     assert_snapshot!(test_lint_hir(source));
 }
+
+#[test]
+fn conflicting_bounds_on_member_and_typedef_report_once_per_location() {
+    let source = r"
+@min(0) @ext::exclusive_minimum(0) typedef long T;
+
+struct S {
+    @min(1) @ext::exclusive_minimum(2) T v;
+};
+";
+    let output = test_lint_hir(source);
+    assert_eq!(output.matches("duplicate-bounds").count(), 3, "{output}");
+}
+
+#[test]
+fn alternating_same_edge_bounds_report_one_collision() {
+    let source = r"
+struct S {
+    @min(1) @ext::exclusive_minimum(2) @min(3) long v;
+};
+";
+    let output = test_lint_hir(source);
+    assert_eq!(output.matches("duplicate-bounds").count(), 1, "{output}");
+}
+
+#[test]
+fn scoped_range_spelling_conflicts_with_typedef_min() {
+    let source = r"
+@min(1) typedef long T;
+
+struct S {
+    @::range(min = 0, max = 5) T v;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn range_with_exclusive_bound_names_it_in_help() {
+    let source = r"
+struct S {
+    @range(min = 0, max = 5) @ext::exclusive_maximum(3) long v;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}

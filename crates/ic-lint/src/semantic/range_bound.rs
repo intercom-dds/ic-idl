@@ -544,7 +544,10 @@ impl<'a> RangeBound<'a> {
                     "@{} value ({}) is greater than @{} value ({})",
                     lower.name, lower.value, upper.name, upper.value
                 ),
-                "ensure @min is less than or equal to @max",
+                format!(
+                    "ensure @{} is less than or equal to @{}",
+                    lower.name, upper.name
+                ),
             )
         } else {
             (
@@ -553,7 +556,8 @@ impl<'a> RangeBound<'a> {
                     lower.name, lower.value, upper.name, upper.value
                 ),
                 "an exclusive bound excludes its own value; ensure at least one value lies \
-                 between the bounds",
+                 between the bounds"
+                    .to_string(),
             )
         };
         let label = |bound: &Bound<'_>, local_message: &str| match bound.typedef {

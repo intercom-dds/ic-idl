@@ -1,5 +1,6 @@
 ---
 source: crates/ic-lint/tests/duplicate_bounds.rs
+assertion_line: 262
 expression: test_lint_hir(source)
 ---
 ⨯ duplicate-bounds: @range cannot be used together with @ext::exclusive_maximum
@@ -13,4 +14,4 @@ expression: test_lint_hir(source)
  5 │     int32 value;
  6 │ };
 
-  ? use either @range or @min/@max, not both
+  ? use either @range or @ext::exclusive_maximum, not both

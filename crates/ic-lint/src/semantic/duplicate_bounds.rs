@@ -27,7 +27,7 @@
 
 use ic_diagnostic::{Label, error_span};
 use ic_hir::ResolvedGraph;
-use ic_hir::hir::{Ann, DefKind, Member, TyKind, Variant};
+use ic_hir::hir::{Ann, AnnParam, DefKind, Member, TyKind, Variant};
 use ic_hir::visit::Visitor;
 use ic_hir_analysis::annotation::{builtin_annotation, builtin_annotation_def};
 
@@ -48,7 +48,8 @@ impl<'a> Lint<'a> for DuplicateBounds<'a> {
     }
 
     fn description() -> &'static str {
-        "detects duplicate @min, @max, or @range annotations across typedef chains"
+        "detects duplicate or conflicting @min, @max, @range, @ext::exclusive_minimum, and \
+         @ext::exclusive_maximum annotations across typedef chains"
     }
 
     fn check_hir(ctx: &'a LintCtx<'_>, hir: &ResolvedGraph) {
@@ -114,15 +115,15 @@ impl<'a> BoundAnnotations<'a> {
             let Some(edge) = bound_edge(def.ident.name.as_str()) else {
                 continue;
             };
-            let (occupied, collisions) = match edge {
-                BoundEdge::Lower => (&mut lower, &mut result.collisions),
-                BoundEdge::Upper => (&mut upper, &mut result.collisions),
+            let occupied = match edge {
+                BoundEdge::Lower => &mut lower,
+                BoundEdge::Upper => &mut upper,
             };
             if let Some(previous) = occupied
                 && builtin_annotation_def(ctx, previous)
                     .is_some_and(|previous_def| previous_def.ident.name != def.ident.name)
             {
-                collisions.push((previous, annotation, edge));
+                result.collisions.push((previous, annotation, edge));
             }
             *occupied = Some(annotation);
         }
@@ -267,7 +268,8 @@ impl DuplicateBounds<'_> {
                 Label::new(second.ident.span).message(format!("{second_name} also on {location}")),
             )
             .help(format!(
-                "a {location} carries one {edge_word}-bound annotation"
+                "{} {location} carries one {edge_word}-bound annotation",
+                if location.starts_with('a') { "an" } else { "a" }
             )),
         );
     }
@@ -414,6 +416,10 @@ impl<'a> Visitor<'a> for DuplicateBounds<'a> {
 
     fn visit_member(&mut self, member: &'a Member) {
         self.check_bounds(&member.annotations, &member.ty, "member");
+    }
+
+    fn visit_ann_param(&mut self, param: &'a AnnParam) {
+        self.check_bounds(&param.annotations, &param.ty, "annotation member");
     }
 
     fn visit_variant(&mut self, variant: &'a Variant) {

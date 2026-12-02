@@ -1,0 +1,15 @@
+---
+source: crates/ic-lint/tests/duplicate_bounds.rs
+assertion_line: 393
+expression: test_lint_hir(source)
+---
+⨯ duplicate-bounds: @min conflicts with @ext::exclusive_minimum on the lower bound
+  @ test.idl:3:6
+
+ 2 │ valuetype Foo {
+ 3 │     @min(1) @ext::exclusive_minimum(2) public long value;
+   │      ˆˆˆ     ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ @ext::exclusive_minimum also on member
+   │      └─ @min on member
+ 4 │ };
+
+  ? a member carries one lower-bound annotation

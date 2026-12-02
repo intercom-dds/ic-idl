@@ -372,3 +372,23 @@ module Custom {
         test_lint_hir(source)
     );
 }
+
+#[test]
+fn min_conflicts_with_exclusive_minimum_on_annotation_member() {
+    let source = r"
+@annotation Foo {
+    @min(1) @ext::exclusive_minimum(2) long value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn min_conflicts_with_exclusive_minimum_on_valuetype_member() {
+    let source = r"
+valuetype Foo {
+    @min(1) @ext::exclusive_minimum(2) public long value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}

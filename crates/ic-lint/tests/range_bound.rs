@@ -451,3 +451,167 @@ module MyModule {
         "Expected no warnings for positive min, but got: {output}"
     );
 }
+
+#[test]
+fn exclusive_minimum_equal_to_max_is_empty() {
+    let source = r"
+struct Foo {
+    @ext::exclusive_minimum(5) @max(5) long value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn exclusive_maximum_equal_to_min_is_empty() {
+    let source = r"
+struct Foo {
+    @min(5) @ext::exclusive_maximum(5) long value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn adjacent_exclusive_integer_bounds_are_empty() {
+    let source = r"
+struct Foo {
+    @ext::exclusive_minimum(4) @ext::exclusive_maximum(5) long value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn exclusive_float_bounds_equal_are_empty() {
+    let source = r"
+struct Foo {
+    @ext::exclusive_minimum(0.5) @max(0.5) double value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn exclusive_minimum_at_type_maximum() {
+    let source = r"
+struct Foo {
+    @ext::exclusive_minimum(255) octet value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn exclusive_maximum_at_type_minimum() {
+    let source = r"
+struct Foo {
+    @ext::exclusive_maximum(0) octet unsigned_value;
+    @ext::exclusive_maximum(-2147483648) long signed_value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn member_bound_contradicts_typedef_bound() {
+    let source = r"
+@max(5) typedef long Small;
+
+struct Foo {
+    @ext::exclusive_minimum(10) Small value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn member_bound_contradicts_nested_typedef_bound() {
+    let source = r"
+@min(5) typedef long Small;
+typedef Small Smaller;
+
+struct Foo {
+    @ext::exclusive_maximum(5) Smaller value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn member_bound_with_typedef_range_reports_only_duplicate_bounds() {
+    let source = r"
+@range(min = 0, max = 5) typedef long Small;
+
+struct Foo {
+    @ext::exclusive_maximum(0) Small value;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.contains("duplicate-bounds"), "{output}");
+    assert!(!output.contains("range-bound"), "{output}");
+}
+
+#[test]
+fn inclusive_member_bound_contradicts_typedef_bound() {
+    let source = r"
+@max(5) typedef long Small;
+
+struct Foo {
+    @min(10) Small value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn contradictory_typedefs_report_once() {
+    let source = r"
+@max(5) typedef long Small;
+@min(10) typedef Small Broken;
+
+struct Foo {
+    Broken value;
+};
+";
+    let output = test_lint_hir(source);
+    assert_eq!(output.matches("range-bound").count(), 1, "{output}");
+}
+
+#[test]
+fn malformed_exclusive_minimum_on_valuetype_member() {
+    let source = r#"
+valuetype Foo {
+    @ext::exclusive_minimum("x") public long value;
+};
+"#;
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn malformed_exclusive_maximum_on_annotation_member() {
+    let source = r#"
+@annotation Foo {
+    @ext::exclusive_maximum("x") long value;
+};
+"#;
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn satisfiable_exclusive_bounds_are_accepted() {
+    let source = r"
+@max(10) typedef long Small;
+
+struct Foo {
+    @ext::exclusive_minimum(4) @max(5) long a;
+    @min(4) @ext::exclusive_maximum(5) long b;
+    @ext::exclusive_minimum(0.0) @max(0.5) double c;
+    @ext::exclusive_minimum(254) octet d;
+    @ext::exclusive_maximum(1) octet e;
+    @ext::exclusive_minimum(9) Small f;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}

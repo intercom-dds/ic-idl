@@ -1,0 +1,14 @@
+---
+source: crates/ic-lint/tests/validation_constraint.rs
+assertion_line: 136
+expression: test_lint_hir(source)
+---
+⨯ validation-constraint: @ext::min_items value (5) exceeds the sequence bound (4)
+  @ test.idl:5:6
+
+ 4 │ struct Foo {
+ 5 │     @ext::min_items(5) Small value;
+   │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆ no value of the sequence type can satisfy this
+ 6 │ };
+
+  ? raise the sequence bound or lower @ext::min_items

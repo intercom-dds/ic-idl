@@ -59,5 +59,6 @@ pub mod rpc_inheritance;
 pub mod rpc_supports;
 pub mod union_case_label_range;
 pub mod unreachable_union_cases;
+pub mod validation_constraint;
 pub mod void_ty;
 pub mod zero_bound;

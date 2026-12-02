@@ -27,9 +27,11 @@
 
 use ic_diagnostic::{Label, error_span};
 use ic_hir::ResolvedGraph;
-use ic_hir::hir::{Ann, AnnParam, DefKind, Member, TyKind, Variant};
+use ic_hir::hir::{Ann, AnnParam, Def, DefKind, Member, Variant};
 use ic_hir::visit::Visitor;
-use ic_hir_analysis::annotation::{builtin_annotation, builtin_annotation_def};
+use ic_hir_analysis::constraint::{
+    ConstraintKind, ConstraintTarget, constraint_chain, constraint_kind,
+};
 
 use crate::{Category, Lint, LintCtx};
 
@@ -64,19 +66,6 @@ enum BoundEdge {
     Upper,
 }
 
-const BOUND_EDGES: [(&str, BoundEdge); 4] = [
-    ("min", BoundEdge::Lower),
-    ("exclusive_minimum", BoundEdge::Lower),
-    ("max", BoundEdge::Upper),
-    ("exclusive_maximum", BoundEdge::Upper),
-];
-
-fn bound_edge(name: &str) -> Option<BoundEdge> {
-    BOUND_EDGES
-        .iter()
-        .find_map(|&(edge_name, edge)| (edge_name == name).then_some(edge))
-}
-
 #[derive(Default)]
 struct BoundAnnotations<'a> {
     lower: Option<&'a Ann>,
@@ -91,17 +80,18 @@ impl<'a> BoundAnnotations<'a> {
     }
 
     fn collect(ctx: &ic_hir::Context, annotations: &'a [Ann]) -> Self {
-        let mut result = Self {
-            range: builtin_annotation(ctx, annotations, "range"),
-            ..Self::default()
-        };
+        let mut result = Self::default();
 
         for annotation in annotations {
-            let Some(def) = builtin_annotation_def(ctx, annotation) else {
-                continue;
-            };
-            let Some(edge) = bound_edge(def.ident.name.as_str()) else {
-                continue;
+            let kind = constraint_kind(ctx, annotation);
+            let edge = match kind {
+                Some(ConstraintKind::Lower { .. }) => BoundEdge::Lower,
+                Some(ConstraintKind::Upper { .. }) => BoundEdge::Upper,
+                Some(ConstraintKind::Range) => {
+                    result.range = result.range.or(Some(annotation));
+                    continue;
+                }
+                _ => continue,
             };
             let occupied = match edge {
                 BoundEdge::Lower => &mut result.lower,
@@ -115,10 +105,7 @@ impl<'a> BoundAnnotations<'a> {
                 .collisions
                 .iter()
                 .any(|&(_, _, collided)| collided == edge);
-            if !already_reported
-                && builtin_annotation_def(ctx, first)
-                    .is_some_and(|first_def| first_def.ident.name != def.ident.name)
-            {
+            if !already_reported && constraint_kind(ctx, first) != kind {
                 result.collisions.push((first, annotation, edge));
             }
         }
@@ -128,19 +115,30 @@ impl<'a> BoundAnnotations<'a> {
 }
 
 impl DuplicateBounds<'_> {
-    fn builtin_name(&self, annotation: &Ann) -> Option<&str> {
-        builtin_annotation_def(&self.hir.context, annotation).map(|def| def.ident.name.as_str())
+    fn kind(&self, annotation: &Ann) -> Option<ConstraintKind> {
+        constraint_kind(&self.hir.context, annotation)
+    }
+
+    fn is_inclusive_bound(&self, annotation: &Ann) -> bool {
+        matches!(
+            self.kind(annotation),
+            Some(
+                ConstraintKind::Lower { exclusive: false }
+                    | ConstraintKind::Upper { exclusive: false }
+            )
+        )
     }
 
     fn range_help(&self, other: &Ann) -> String {
-        match self.builtin_name(other) {
-            Some("min" | "max") => "use either @range or @min/@max, not both".to_string(),
-            _ => format!("use either @range or @{}, not both", other.ident.name),
+        if self.is_inclusive_bound(other) {
+            "use either @range or @min/@max, not both".to_string()
+        } else {
+            format!("use either @range or @{}, not both", other.ident.name)
         }
     }
 
-    fn check_bounds(&self, annotations: &[Ann], ty: &ic_hir::hir::Ty, location: &str) {
-        let local = BoundAnnotations::collect(&self.hir.context, annotations);
+    fn check_bounds(&self, target: &(impl ConstraintTarget + ?Sized), location: &str) {
+        let local = BoundAnnotations::collect(&self.hir.context, target.annotations());
 
         for &(first, second, edge) in &local.collisions {
             self.report_same_edge_conflict(first, second, edge, location);
@@ -157,25 +155,20 @@ impl DuplicateBounds<'_> {
             return;
         }
 
-        if let TyKind::Adt(def_id) = ty.kind {
-            self.check_typedef_chain(def_id, &local, location);
-        }
+        self.check_typedef_chain(target, &local, location);
     }
 
     fn check_typedef_chain(
         &self,
-        mut def_id: ic_hir::hir::DefId,
+        target: &(impl ConstraintTarget + ?Sized),
         local: &BoundAnnotations<'_>,
         location: &str,
     ) {
-        loop {
-            let def = self.hir.context.type_of(def_id);
-
-            let DefKind::Alias(alias) = &def.kind else {
-                break;
+        for level in constraint_chain(&self.hir.context, target).skip(1) {
+            let Some(def) = level.origin else {
+                continue;
             };
-
-            let typedef_bounds = BoundAnnotations::collect(&self.hir.context, &def.annotations);
+            let typedef_bounds = BoundAnnotations::collect(&self.hir.context, level.annotations);
             let typedef_name = def.ident.name.as_str();
 
             if let Some(local_range) = local.range {
@@ -216,11 +209,6 @@ impl DuplicateBounds<'_> {
                         range_reported = true;
                     }
                 }
-            }
-
-            match alias.ty.kind {
-                TyKind::Adt(next_id) => def_id = next_id,
-                _ => break,
             }
         }
     }
@@ -265,12 +253,14 @@ impl DuplicateBounds<'_> {
     ) {
         let local_name = format!("@{}", local.ident.name);
         let typedef_label = format!("@{}", typedef.ident.name);
-        let local_builtin = self.builtin_name(local);
-        let typedef_builtin = self.builtin_name(typedef);
+        let local_kind = self.kind(local);
+        let typedef_kind = self.kind(typedef);
 
-        if local_builtin.is_some() && local_builtin == typedef_builtin {
+        if local_kind.is_some() && local_kind == typedef_kind {
             self.report_duplicate(&local_name, local, typedef, typedef_name, location);
-        } else if local_builtin == Some("range") || typedef_builtin == Some("range") {
+        } else if local_kind == Some(ConstraintKind::Range)
+            || typedef_kind == Some(ConstraintKind::Range)
+        {
             self.report_conflict_with_range(local, typedef, typedef_name, location);
         } else {
             Self::report(
@@ -344,11 +334,13 @@ impl DuplicateBounds<'_> {
         typedef_name: &str,
         location: &str,
     ) {
-        let (first, second, other) = if self.builtin_name(local) == Some("range") {
-            let second = match self.builtin_name(typedef) {
-                Some("min" | "max") => "@min or @max".to_string(),
-                Some("range") => "@range".to_string(),
-                _ => format!("@{}", typedef.ident.name),
+        let (first, second, other) = if self.kind(local) == Some(ConstraintKind::Range) {
+            let second = if self.is_inclusive_bound(typedef) {
+                "@min or @max".to_string()
+            } else if self.kind(typedef) == Some(ConstraintKind::Range) {
+                "@range".to_string()
+            } else {
+                format!("@{}", typedef.ident.name)
             };
             ("@range".to_string(), second, typedef)
         } else {
@@ -380,20 +372,20 @@ impl<'a> Visitor<'a> for DuplicateBounds<'a> {
     }
 
     fn visit_member(&mut self, member: &'a Member) {
-        self.check_bounds(&member.annotations, &member.ty, "member");
+        self.check_bounds(member, "member");
     }
 
     fn visit_ann_param(&mut self, param: &'a AnnParam) {
-        self.check_bounds(&param.annotations, &param.ty, "annotation member");
+        self.check_bounds(param, "annotation member");
     }
 
     fn visit_variant(&mut self, variant: &'a Variant) {
-        self.check_bounds(&variant.annotations, &variant.ty, "variant");
+        self.check_bounds(variant, "variant");
     }
 
-    fn visit_def(&mut self, def: &'a ic_hir::hir::Def) {
-        if let DefKind::Alias(alias) = &def.kind {
-            self.check_bounds(&def.annotations, &alias.ty, "typedef");
+    fn visit_def(&mut self, def: &'a Def) {
+        if matches!(def.kind, DefKind::Alias(_)) {
+            self.check_bounds(def, "typedef");
         }
         ic_hir::visit::walk_def(self, def);
     }

@@ -153,3 +153,17 @@ valuetype Bar {
 ";
     assert_snapshot!(test_lint_hir(source));
 }
+
+#[test]
+fn fully_scoped_spelling_reports_canonical_name() {
+    let source = r"
+struct Foo {
+    @::ext::min_length(1) long value;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(
+        output.contains("@ext::min_length applies only to string types"),
+        "{output}"
+    );
+}

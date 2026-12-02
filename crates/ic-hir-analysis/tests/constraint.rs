@@ -378,3 +378,16 @@ fn chain_stops_at_non_alias_types() {
     assert_eq!(constraint_chain(&hir.context, &members[1]).count(), 1);
     assert!(effective_constraints(&hir.context, &members[1]).is_empty());
 }
+
+#[test]
+fn names_constraint_kinds_canonically() {
+    assert_eq!(ConstraintKind::Lower { exclusive: false }.name(), "min");
+    assert_eq!(
+        ConstraintKind::Upper { exclusive: true }.name(),
+        "ext::exclusive_maximum"
+    );
+    assert_eq!(
+        ConstraintKind::Pattern(PatternDialect::Python).name(),
+        "ext::pattern_python"
+    );
+}

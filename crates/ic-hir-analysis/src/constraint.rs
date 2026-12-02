@@ -70,6 +70,24 @@ pub enum ConstraintKind {
 }
 
 impl ConstraintKind {
+    /// The canonical annotation spelling, without the leading `@`.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Lower { exclusive: false } => "min",
+            Self::Lower { exclusive: true } => "ext::exclusive_minimum",
+            Self::Upper { exclusive: false } => "max",
+            Self::Upper { exclusive: true } => "ext::exclusive_maximum",
+            Self::Range => "range",
+            Self::MinLength => "ext::min_length",
+            Self::MaxLength => "ext::max_length",
+            Self::MinItems => "ext::min_items",
+            Self::Pattern(PatternDialect::Ecma262) => "ext::pattern_ecma262",
+            Self::Pattern(PatternDialect::Python) => "ext::pattern_python",
+            Self::Pattern(PatternDialect::Xsd) => "ext::pattern_xsd",
+        }
+    }
+
     #[must_use]
     pub fn is_numeric_bound(self) -> bool {
         matches!(self, Self::Lower { .. } | Self::Upper { .. } | Self::Range)

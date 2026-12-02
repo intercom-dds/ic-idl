@@ -1062,3 +1062,30 @@ fn const_referencing_enum_unchanged() {
     let const_def = hir.context.type_of(*def_id);
     assert_eq!(const_def.ident.name, "MY_COLOR");
 }
+
+#[test]
+fn constraint_queries_observe_coerced_bounds() {
+    let idl = r"
+        @ext::exclusive_maximum(10) typedef double Ratio;
+
+        struct Test {
+            @ext::exclusive_minimum(1) Ratio value;
+        };
+    ";
+    let hir = parse_and_transform(idl);
+    let struct_def = hir.iter().find(|def| def.ident.name == "Test").unwrap();
+    let DefKind::Struct(struct_ty) = &struct_def.kind else {
+        panic!("Expected struct")
+    };
+
+    let constraints =
+        ic_hir_analysis::constraint::effective_constraints(&hir.context, &struct_ty.members[0]);
+    let lower = constraints.lower.unwrap();
+    let upper = constraints.upper.unwrap();
+    assert_eq!(lower.value, &Numeric::Double(1.0));
+    assert!(lower.exclusive);
+    assert!(lower.origin.is_none());
+    assert_eq!(upper.value, &Numeric::Double(10.0));
+    assert!(upper.exclusive);
+    assert_eq!(upper.origin.unwrap().ident.name, "Ratio");
+}

@@ -26,10 +26,13 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 use ic_diagnostic::Label;
-use ic_hir::hir::{Ann, AnnParam, Def, DefFlags, DefKind, Member, Ty, TyKind, Variant};
+use ic_hir::hir::{AnnParam, Def, DefKind, Member, Ty, TyKind, Variant};
 use ic_hir::visit::Visitor;
 use ic_hir::{ResolvedGraph, visit};
-use ic_hir_analysis::numeric::integer_value;
+use ic_hir_analysis::constraint::{
+    ConstraintKind, ConstraintTarget, LengthLimit, constraint_kind, declared_constraints,
+    effective_constraints,
+};
 
 use crate::{Category, Lint, LintCtx};
 
@@ -38,19 +41,6 @@ use crate::{Category, Lint, LintCtx};
 pub struct ValidationConstraint<'a> {
     ctx: &'a LintCtx<'a>,
     hir: &'a ResolvedGraph,
-}
-
-#[derive(Clone, Copy)]
-struct Length<'a> {
-    value: i128,
-    annotation: &'a Ann,
-    typedef: Option<&'a str>,
-}
-
-#[derive(Clone, Copy, Default)]
-struct LengthLimits<'a> {
-    min: Option<Length<'a>>,
-    max: Option<Length<'a>>,
 }
 
 impl<'a> Lint<'a> for ValidationConstraint<'a> {
@@ -74,36 +64,6 @@ impl<'a> Lint<'a> for ValidationConstraint<'a> {
 }
 
 impl<'a> ValidationConstraint<'a> {
-    fn annotation_name(&self, annotation: &Ann) -> Option<&'a str> {
-        let def = self.hir.context.base_def_of(annotation.def_id?);
-        def.flags
-            .contains(DefFlags::IS_BUILTIN)
-            .then_some(def.ident.name.as_str())
-    }
-
-    fn length_limits(&self, annotations: &'a [Ann], typedef: Option<&'a str>) -> LengthLimits<'a> {
-        let mut limits = LengthLimits::default();
-        for annotation in annotations {
-            let slot = match self.annotation_name(annotation) {
-                Some("min_length") => &mut limits.min,
-                Some("max_length") => &mut limits.max,
-                _ => continue,
-            };
-            if let Some(value) = annotation
-                .args
-                .first()
-                .and_then(|argument| integer_value(&argument.value))
-            {
-                *slot = Some(Length {
-                    value,
-                    annotation,
-                    typedef,
-                });
-            }
-        }
-        limits
-    }
-
     fn emit(&self, message: String, label: Label, help: Option<String>) {
         let mut diag = self
             .ctx
@@ -114,21 +74,26 @@ impl<'a> ValidationConstraint<'a> {
         Self::report(self.ctx, diag);
     }
 
-    fn check_targets(&self, annotations: &[Ann], ty: &Ty) {
+    fn check_targets(&self, target: &(impl ConstraintTarget + ?Sized), ty: &Ty) {
         let resolved = self.hir.context.resolve_ty(ty);
-        for annotation in annotations {
-            let Some(name) = self.annotation_name(annotation) else {
+        for annotation in target.annotations() {
+            let Some(kind) = constraint_kind(&self.hir.context, annotation) else {
                 continue;
             };
-            let (expected, matches) = match name {
-                "min_length" | "max_length" | "pattern_ecma262" | "pattern_python"
-                | "pattern_xsd" => ("string", matches!(resolved.kind, TyKind::String { .. })),
-                "min_items" => ("sequence", matches!(resolved.kind, TyKind::Sequence { .. })),
+            let (expected, matches) = match kind {
+                ConstraintKind::MinLength
+                | ConstraintKind::MaxLength
+                | ConstraintKind::Pattern(_) => {
+                    ("string", matches!(resolved.kind, TyKind::String { .. }))
+                }
+                ConstraintKind::MinItems => {
+                    ("sequence", matches!(resolved.kind, TyKind::Sequence { .. }))
+                }
                 _ => continue,
             };
             if !matches {
                 self.emit(
-                    format!("@ext::{name} applies only to {expected} types"),
+                    format!("@{} applies only to {expected} types", kind.name()),
                     Label::new(annotation.ident.span)
                         .message(format!("target type is not a {expected}")),
                     None,
@@ -137,7 +102,10 @@ impl<'a> ValidationConstraint<'a> {
         }
     }
 
-    fn check_type_bound(&self, annotations: &[Ann], ty: &Ty) {
+    fn check_type_bound(&self, limit: Option<LengthLimit<'_>>, ty: &Ty) {
+        let Some(limit) = limit else {
+            return;
+        };
         let (annotation_name, kind, bound) = match self.hir.context.resolve_ty(ty).kind {
             TyKind::String {
                 bound: Some(bound), ..
@@ -147,70 +115,40 @@ impl<'a> ValidationConstraint<'a> {
             } => ("min_items", "sequence", bound),
             _ => return,
         };
-        let bound = i128::try_from(bound).unwrap_or(i128::MAX);
-
-        for annotation in annotations {
-            if self.annotation_name(annotation) != Some(annotation_name) {
-                continue;
-            }
-            let Some(value) = annotation
-                .args
-                .first()
-                .and_then(|argument| integer_value(&argument.value))
-            else {
-                continue;
-            };
-            if value > bound {
-                self.emit(
-                    format!(
-                        "@ext::{annotation_name} value ({value}) exceeds the {kind} bound \
-                         ({bound})"
-                    ),
-                    Label::new(annotation.ident.span)
-                        .message(format!("no value of the {kind} type can satisfy this")),
-                    Some(format!(
-                        "raise the {kind} bound or lower @ext::{annotation_name}"
-                    )),
-                );
-            }
+        let bound = u64::try_from(bound).unwrap_or(u64::MAX);
+        if limit.value > bound {
+            self.emit(
+                format!(
+                    "@ext::{annotation_name} value ({}) exceeds the {kind} bound ({bound})",
+                    limit.value
+                ),
+                Label::new(limit.annotation.ident.span)
+                    .message(format!("no value of the {kind} type can satisfy this")),
+                Some(format!(
+                    "raise the {kind} bound or lower @ext::{annotation_name}"
+                )),
+            );
         }
     }
 
-    fn inherit_length_limits(&self, limits: &mut LengthLimits<'a>, ty: &Ty) {
-        let mut current = ty;
-        while limits.min.is_none() || limits.max.is_none() {
-            let TyKind::Adt(def_id) = current.kind else {
-                break;
-            };
-            let def = self.hir.context.type_of(def_id);
-            let DefKind::Alias(alias) = &def.kind else {
-                break;
-            };
-            let inherited = self.length_limits(&def.annotations, Some(def.ident.name.as_str()));
-            limits.min = limits.min.or(inherited.min);
-            limits.max = limits.max.or(inherited.max);
-            current = &alias.ty;
-        }
-    }
-
-    fn check_length_order(&self, limits: &LengthLimits<'a>) {
-        let (Some(min), Some(max)) = (limits.min, limits.max) else {
+    fn check_length_order(&self, target: &'a (impl ConstraintTarget + ?Sized)) {
+        let effective = effective_constraints(&self.hir.context, target);
+        let (Some(min), Some(max)) = (effective.min_length, effective.max_length) else {
             return;
         };
-        if (min.typedef.is_some() && max.typedef.is_some()) || min.value <= max.value {
+        if (min.origin.is_some() && max.origin.is_some()) || min.value <= max.value {
             return;
         }
 
-        let label = |length: &Length<'_>, name: &str| {
+        let label = |length: &LengthLimit<'_>, name: &str| {
             let span = length.annotation.ident.span;
-            match length.typedef {
-                Some(typedef) => {
-                    Label::new(span).message(format!("@ext::{name} on typedef `{typedef}`"))
-                }
+            match length.origin {
+                Some(typedef) => Label::new(span)
+                    .message(format!("@ext::{name} on typedef `{}`", typedef.ident.name)),
                 None => Label::new(span).message(format!("@ext::{name} here")),
             }
         };
-        let (primary, secondary) = if min.typedef.is_none() {
+        let (primary, secondary) = if min.origin.is_none() {
             (label(&min, "min_length"), label(&max, "max_length"))
         } else {
             (label(&max, "max_length"), label(&min, "min_length"))
@@ -232,16 +170,18 @@ impl<'a> ValidationConstraint<'a> {
         Self::report(self.ctx, diag);
     }
 
-    fn check_annotations(&self, annotations: &'a [Ann], ty: &'a Ty) {
-        self.check_targets(annotations, ty);
-        self.check_type_bound(annotations, ty);
-
-        let mut limits = self.length_limits(annotations, None);
-        if limits.min.is_none() && limits.max.is_none() {
+    fn check_annotations(&self, target: &'a (impl ConstraintTarget + ?Sized)) {
+        let Some(ty) = target.ty() else {
             return;
+        };
+        self.check_targets(target, ty);
+
+        let declared = declared_constraints(&self.hir.context, target);
+        self.check_type_bound(declared.min_length, ty);
+        self.check_type_bound(declared.min_items, ty);
+        if declared.min_length.is_some() || declared.max_length.is_some() {
+            self.check_length_order(target);
         }
-        self.inherit_length_limits(&mut limits, ty);
-        self.check_length_order(&limits);
     }
 }
 
@@ -251,24 +191,24 @@ impl<'a> Visitor<'a> for ValidationConstraint<'a> {
     }
 
     fn visit_def(&mut self, def: &'a Def) {
-        if let DefKind::Alias(alias) = &def.kind {
-            self.check_annotations(&def.annotations, &alias.ty);
+        if matches!(def.kind, DefKind::Alias(_)) {
+            self.check_annotations(def);
         }
         visit::walk_def(self, def);
     }
 
     fn visit_member(&mut self, member: &'a Member) {
-        self.check_annotations(&member.annotations, &member.ty);
+        self.check_annotations(member);
         visit::walk_member(self, member);
     }
 
     fn visit_variant(&mut self, variant: &'a Variant) {
-        self.check_annotations(&variant.annotations, &variant.ty);
+        self.check_annotations(variant);
         visit::walk_variant(self, variant);
     }
 
     fn visit_ann_param(&mut self, param: &'a AnnParam) {
-        self.check_annotations(&param.annotations, &param.ty);
+        self.check_annotations(param);
         visit::walk_ann_param(self, param);
     }
 }

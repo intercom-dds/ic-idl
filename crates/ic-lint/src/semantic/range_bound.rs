@@ -28,12 +28,13 @@
 use std::fmt;
 
 use ic_diagnostic::Label;
-use ic_hir::hir::{
-    Ann, AnnArg, AnnParam, Def, DefFlags, DefKind, Member, Numeric, PrimitiveTy, Ty, TyKind,
-    Variant,
-};
+use ic_hir::hir::{Ann, AnnParam, Def, DefKind, Member, Numeric, PrimitiveTy, Ty, TyKind, Variant};
 use ic_hir::visit::Visitor;
 use ic_hir::{ResolvedGraph, visit};
+use ic_hir_analysis::annotation::annotation_argument;
+use ic_hir_analysis::constraint::{
+    BoundSource, ConstraintKind, ConstraintTarget, NumericBound, constraint_chain, constraint_kind,
+};
 use ic_hir_analysis::numeric::coerce;
 
 use crate::{Category, Lint, LintCtx};
@@ -82,10 +83,6 @@ impl Bound<'_> {
     fn is_local(&self) -> bool {
         self.typedef.is_none()
     }
-
-    fn is_range(&self) -> bool {
-        self.name.starts_with("range")
-    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -94,16 +91,18 @@ struct Interval<'a> {
     upper: Option<Bound<'a>>,
 }
 
-impl Interval<'_> {
-    fn is_complete(&self) -> bool {
-        self.lower.is_some() && self.upper.is_some()
-    }
+fn is_range(bound: Option<&NumericBound<'_>>) -> bool {
+    bound.is_some_and(|bound| matches!(bound.source, BoundSource::RangeMin | BoundSource::RangeMax))
+}
 
-    fn has_range(&self) -> bool {
-        [self.lower, self.upper]
-            .into_iter()
-            .flatten()
-            .any(|bound| bound.is_range())
+fn bound_name(source: BoundSource) -> &'static str {
+    match source {
+        BoundSource::Min => "min",
+        BoundSource::Max => "max",
+        BoundSource::ExclusiveMinimum => "ext::exclusive_minimum",
+        BoundSource::ExclusiveMaximum => "ext::exclusive_maximum",
+        BoundSource::RangeMin => "range min",
+        BoundSource::RangeMax => "range max",
     }
 }
 
@@ -150,31 +149,6 @@ impl<'a> Lint<'a> for RangeBound<'a> {
 }
 
 impl<'a> RangeBound<'a> {
-    fn annotation_name(&self, annotation: &Ann) -> Option<&'a str> {
-        let def = self.hir.context.base_def_of(annotation.def_id?);
-        def.flags
-            .contains(DefFlags::IS_BUILTIN)
-            .then_some(def.ident.name.as_str())
-    }
-
-    fn annotation_argument<'b>(
-        annotation: &'b Ann,
-        name: &str,
-        position: usize,
-    ) -> Option<&'b AnnArg> {
-        annotation
-            .args
-            .iter()
-            .find(|argument| argument.ident.name == name)
-            .or_else(|| {
-                annotation
-                    .args
-                    .iter()
-                    .filter(|argument| argument.ident.name.is_empty())
-                    .nth(position)
-            })
-    }
-
     fn is_floating(&self, ty: &Ty) -> bool {
         matches!(
             self.hir.context.resolve_ty(ty).kind,
@@ -199,11 +173,11 @@ impl<'a> RangeBound<'a> {
         &self,
         annotation: &Ann,
         argument: &str,
-        position: usize,
         annotation_type: &str,
         ty: &Ty,
     ) -> Result<Option<BoundValue>, ()> {
-        let Some(argument_value) = Self::annotation_argument(annotation, argument, position) else {
+        let Some(argument_value) = annotation_argument(&self.hir.context, annotation, argument)
+        else {
             return Ok(None);
         };
         if let Some(value) = self.parse_value(&argument_value.value, ty) {
@@ -337,10 +311,10 @@ impl<'a> RangeBound<'a> {
     }
 
     fn check_range_annotation(&self, annotation: &Ann, ty: &Ty) {
-        let Ok(min) = self.annotation_value(annotation, "min", 0, "range", ty) else {
+        let Ok(min) = self.annotation_value(annotation, "min", "range", ty) else {
             return;
         };
-        let Ok(max) = self.annotation_value(annotation, "max", 1, "range", ty) else {
+        let Ok(max) = self.annotation_value(annotation, "max", "range", ty) else {
             return;
         };
 
@@ -378,110 +352,66 @@ impl<'a> RangeBound<'a> {
         }
     }
 
-    fn declared_interval(
-        &self,
-        annotations: &'a [Ann],
-        ty: &Ty,
-        typedef: Option<&'a str>,
-        report: bool,
-    ) -> Interval<'a> {
-        let mut interval = Interval::default();
-        let mut range = Interval::default();
-
+    fn check_annotation_values(&self, annotations: &[Ann], ty: &Ty) {
         for annotation in annotations {
-            let (label, exclusive, is_lower) = match self.annotation_name(annotation) {
-                Some("min") => ("min", false, true),
-                Some("exclusive_minimum") => ("ext::exclusive_minimum", true, true),
-                Some("max") => ("max", false, false),
-                Some("exclusive_maximum") => ("ext::exclusive_maximum", true, false),
-                Some("range") => {
-                    if report {
-                        self.check_range_annotation(annotation, ty);
-                    }
-                    range = self.range_interval(annotation, ty);
+            let label = match constraint_kind(&self.hir.context, annotation) {
+                Some(ConstraintKind::Range) => {
+                    self.check_range_annotation(annotation, ty);
                     continue;
+                }
+                Some(kind @ (ConstraintKind::Lower { .. } | ConstraintKind::Upper { .. })) => {
+                    kind.name()
                 }
                 _ => continue,
             };
-
-            let value = if report {
-                self.annotation_value(annotation, "value", 0, label, ty)
-                    .ok()
-                    .flatten()
-            } else {
-                Self::annotation_argument(annotation, "value", 0)
-                    .and_then(|argument| self.parse_value(&argument.value, ty))
-            };
-            let Some(value) = value else {
-                continue;
-            };
-
-            if report && let BoundValue::Integer(value) = value {
+            if let Ok(Some(BoundValue::Integer(value))) =
+                self.annotation_value(annotation, "value", label, ty)
+            {
                 self.check_value_in_bounds(value, ty, annotation, label);
             }
-
-            let bound = Some(Bound {
-                value,
-                exclusive,
-                name: label,
-                annotation,
-                typedef: None,
-            });
-            if is_lower {
-                interval.lower = bound;
-            } else {
-                interval.upper = bound;
-            }
-        }
-
-        if interval.lower.is_none() && interval.upper.is_none() {
-            interval = range;
-        }
-        interval.with_typedef(typedef)
-    }
-
-    fn range_interval(&self, annotation: &'a Ann, ty: &Ty) -> Interval<'a> {
-        let parse = |argument: &str, position: usize| {
-            Self::annotation_argument(annotation, argument, position)
-                .and_then(|argument| self.parse_value(&argument.value, ty))
-        };
-        let bound = |value: BoundValue, name: &'static str| Bound {
-            value,
-            exclusive: false,
-            name,
-            annotation,
-            typedef: None,
-        };
-
-        Interval {
-            lower: parse("min", 0).map(|value| bound(value, "range min")),
-            upper: parse("max", 1).map(|value| bound(value, "range max")),
         }
     }
 
-    fn inherit_from_typedefs(&self, interval: &mut Interval<'a>, ty: &Ty) {
-        if interval.has_range() {
-            return;
-        }
-        let mut current = ty;
-        while !interval.is_complete() {
-            let TyKind::Adt(def_id) = current.kind else {
-                break;
-            };
-            let def = self.hir.context.type_of(def_id);
-            let DefKind::Alias(alias) = &def.kind else {
-                break;
-            };
+    fn bound(&self, bound: Option<&NumericBound<'a>>, ty: &Ty) -> Option<Bound<'a>> {
+        let bound = bound?;
+        Some(Bound {
+            value: self.parse_value(bound.value, ty)?,
+            exclusive: bound.exclusive,
+            name: bound_name(bound.source),
+            annotation: bound.annotation,
+            typedef: bound.origin.map(|origin| origin.ident.name.as_str()),
+        })
+    }
 
-            let inherited =
-                self.declared_interval(&def.annotations, ty, Some(def.ident.name.as_str()), false);
-            if inherited.has_range() {
+    fn interval(&self, target: &'a (impl ConstraintTarget + ?Sized), ty: &Ty) -> Interval<'a> {
+        let mut chain = constraint_chain(&self.hir.context, target);
+        let Some(declared) = chain.next() else {
+            return Interval::default();
+        };
+        let local_has_range = is_range(declared.constraints.lower.as_ref())
+            || is_range(declared.constraints.upper.as_ref());
+        let mut interval = Interval {
+            lower: self.bound(declared.constraints.lower.as_ref(), ty),
+            upper: self.bound(declared.constraints.upper.as_ref(), ty),
+        };
+        self.check_type_endpoints(&interval, ty);
+        if local_has_range {
+            return interval;
+        }
+
+        for level in chain {
+            if interval.lower.is_some() && interval.upper.is_some() {
                 break;
             }
-            interval.lower = interval.lower.or(inherited.lower);
-            interval.upper = interval.upper.or(inherited.upper);
-            current = &alias.ty;
+            let lower = level.constraints.lower.as_ref();
+            let upper = level.constraints.upper.as_ref();
+            if is_range(lower) || is_range(upper) {
+                break;
+            }
+            interval.lower = interval.lower.or(self.bound(lower, ty));
+            interval.upper = interval.upper.or(self.bound(upper, ty));
         }
+        interval
     }
 
     fn check_type_endpoints(&self, interval: &Interval<'a>, ty: &Ty) {
@@ -585,21 +515,13 @@ impl<'a> RangeBound<'a> {
         Self::report(self.ctx, diag);
     }
 
-    fn check_annotations(&self, annotations: &'a [Ann], ty: &'a Ty) {
-        let mut interval = self.declared_interval(annotations, ty, None, true);
-        self.check_type_endpoints(&interval, ty);
-        self.inherit_from_typedefs(&mut interval, ty);
+    fn check_annotations(&self, target: &'a (impl ConstraintTarget + ?Sized)) {
+        let Some(ty) = target.ty() else {
+            return;
+        };
+        self.check_annotation_values(target.annotations(), ty);
+        let interval = self.interval(target, ty);
         self.check_order(&interval);
-    }
-}
-
-impl<'a> Interval<'a> {
-    fn with_typedef(self, typedef: Option<&'a str>) -> Self {
-        let set = |bound: Bound<'a>| Bound { typedef, ..bound };
-        Self {
-            lower: self.lower.map(set),
-            upper: self.upper.map(set),
-        }
     }
 }
 
@@ -609,30 +531,24 @@ impl<'a> Visitor<'a> for RangeBound<'a> {
     }
 
     fn visit_def(&mut self, def: &'a Def) {
-        match &def.kind {
-            DefKind::Const(const_ty) => {
-                self.check_annotations(&def.annotations, &const_ty.ty);
-            }
-            DefKind::Alias(alias_ty) => {
-                self.check_annotations(&def.annotations, &alias_ty.ty);
-            }
-            _ => {}
+        if matches!(def.kind, DefKind::Const(_) | DefKind::Alias(_)) {
+            self.check_annotations(def);
         }
         visit::walk_def(self, def);
     }
 
     fn visit_member(&mut self, member: &'a Member) {
-        self.check_annotations(&member.annotations, &member.ty);
+        self.check_annotations(member);
         visit::walk_member(self, member);
     }
 
     fn visit_variant(&mut self, variant: &'a Variant) {
-        self.check_annotations(&variant.annotations, &variant.ty);
+        self.check_annotations(variant);
         visit::walk_variant(self, variant);
     }
 
     fn visit_ann_param(&mut self, param: &'a AnnParam) {
-        self.check_annotations(&param.annotations, &param.ty);
+        self.check_annotations(param);
         visit::walk_ann_param(self, param);
     }
 }

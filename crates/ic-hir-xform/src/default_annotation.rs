@@ -39,6 +39,7 @@ use ic_hir::hir::{
     Ann, AnnotationTy, Def, DefFlags, DefId, DefKind, Member, Numeric, Ty, TyKind, UnionTy, Variant,
 };
 use ic_hir::{Context, ResolvedGraph};
+use ic_hir_analysis::constraint::{ConstraintKind, constraint_kind_of_def};
 use ic_hir_analysis::numeric::{coerce, integer_value};
 use tracing::{debug, debug_span};
 
@@ -69,16 +70,10 @@ impl DefaultAnnotation {
                     const_values.insert(def_id, const_ty.value.clone());
                 }
                 DefKind::Annotation(_)
-                    if def.flags.contains(DefFlags::IS_BUILTIN)
-                        && matches!(
-                            def.ident.name.as_str(),
-                            "default"
-                                | "min"
-                                | "max"
-                                | "range"
-                                | "exclusive_minimum"
-                                | "exclusive_maximum"
-                        ) =>
+                    if (def.flags.contains(DefFlags::IS_BUILTIN)
+                        && def.ident.name == "default")
+                        || constraint_kind_of_def(def)
+                            .is_some_and(ConstraintKind::is_numeric_bound) =>
                 {
                     value_annotations.push(def_id);
                 }

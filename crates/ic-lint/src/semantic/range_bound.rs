@@ -106,7 +106,47 @@ fn bound_name(source: BoundSource) -> &'static str {
     }
 }
 
-fn is_empty_interval(lower: &Bound<'_>, upper: &Bound<'_>) -> bool {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FloatPrecision {
+    Single,
+    Double,
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "single-precision targets compare values at f32 precision"
+)]
+fn is_empty_float_interval(
+    low: f64,
+    high: f64,
+    lower_exclusive: bool,
+    upper_exclusive: bool,
+    precision: FloatPrecision,
+) -> bool {
+    match precision {
+        FloatPrecision::Single => {
+            let (low, high) = (low as f32, high as f32);
+            let low = if lower_exclusive { low.next_up() } else { low };
+            let high = if upper_exclusive {
+                high.next_down()
+            } else {
+                high
+            };
+            low > high
+        }
+        FloatPrecision::Double => {
+            let low = if lower_exclusive { low.next_up() } else { low };
+            let high = if upper_exclusive {
+                high.next_down()
+            } else {
+                high
+            };
+            low > high
+        }
+    }
+}
+
+fn is_empty_interval(lower: &Bound<'_>, upper: &Bound<'_>, precision: FloatPrecision) -> bool {
     match (lower.value, upper.value) {
         (BoundValue::Integer(low), BoundValue::Integer(high)) => {
             let low = if lower.exclusive {
@@ -122,7 +162,7 @@ fn is_empty_interval(lower: &Bound<'_>, upper: &Bound<'_>) -> bool {
             low > high
         }
         (BoundValue::Float(low), BoundValue::Float(high)) => {
-            low > high || ((lower.exclusive || upper.exclusive) && low >= high)
+            is_empty_float_interval(low, high, lower.exclusive, upper.exclusive, precision)
         }
         _ => false,
     }
@@ -454,18 +494,29 @@ impl<'a> RangeBound<'a> {
         Self::report(self.ctx, diag);
     }
 
-    fn check_order(&self, interval: &Interval<'a>) {
+    fn float_precision(&self, ty: &Ty) -> FloatPrecision {
+        if matches!(
+            self.hir.context.resolve_ty(ty).kind,
+            TyKind::Primitive(PrimitiveTy::Float32)
+        ) {
+            FloatPrecision::Single
+        } else {
+            FloatPrecision::Double
+        }
+    }
+
+    fn check_order(&self, interval: &Interval<'a>, ty: &Ty) -> bool {
         let (Some(lower), Some(upper)) = (interval.lower, interval.upper) else {
-            return;
+            return false;
         };
         if !lower.is_local() && !upper.is_local() {
-            return;
+            return false;
         }
         if std::ptr::eq(lower.annotation, upper.annotation) {
-            return;
+            return false;
         }
-        if !is_empty_interval(&lower, &upper) {
-            return;
+        if !is_empty_interval(&lower, &upper, self.float_precision(ty)) {
+            return false;
         }
 
         let (message, help) = if lower.value.is_greater_than(upper.value) {
@@ -513,6 +564,90 @@ impl<'a> RangeBound<'a> {
             .label(secondary)
             .help(help);
         Self::report(self.ctx, diag);
+        true
+    }
+
+    fn enumerator_values(&self, ty: &Ty) -> Option<(&'a str, Vec<i128>)> {
+        let TyKind::Adt(def_id) = self.hir.context.resolve_ty(ty).kind else {
+            return None;
+        };
+        let def = self.hir.context.type_of(def_id);
+        let DefKind::Enum(enum_ty) = &def.kind else {
+            return None;
+        };
+        let values = enum_ty
+            .fields
+            .iter()
+            .filter_map(|&field_id| match &self.hir.context.type_of(field_id).kind {
+                DefKind::Const(constant) => self.numeric_integer(&constant.value),
+                _ => None,
+            })
+            .collect();
+        Some((def.ident.name.as_str(), values))
+    }
+
+    fn check_enum_domain(&self, interval: &Interval<'a>, ty: &Ty) {
+        let bounds: Vec<Bound<'a>> = [interval.lower, interval.upper]
+            .into_iter()
+            .flatten()
+            .collect();
+        if !bounds.iter().any(Bound::is_local) {
+            return;
+        }
+        let Some((enum_name, values)) = self.enumerator_values(ty) else {
+            return;
+        };
+        let satisfies = |interval: &Interval<'_>, value: i128| {
+            let above = interval.lower.is_none_or(|lower| match lower.value {
+                BoundValue::Integer(low) if lower.exclusive => value > low,
+                BoundValue::Integer(low) => value >= low,
+                BoundValue::Float(_) => true,
+            });
+            let below = interval.upper.is_none_or(|upper| match upper.value {
+                BoundValue::Integer(high) if upper.exclusive => value < high,
+                BoundValue::Integer(high) => value <= high,
+                BoundValue::Float(_) => true,
+            });
+            above && below
+        };
+        let inherited = Interval {
+            lower: interval.lower.filter(|bound| !bound.is_local()),
+            upper: interval.upper.filter(|bound| !bound.is_local()),
+        };
+        if values.is_empty()
+            || values.iter().any(|&value| satisfies(interval, value))
+            || !values.iter().any(|&value| satisfies(&inherited, value))
+        {
+            return;
+        }
+
+        let label = |bound: &Bound<'_>| {
+            let span = bound.annotation.ident.span;
+            match bound.typedef {
+                Some(typedef) => {
+                    Label::new(span).message(format!("@{} on typedef `{typedef}`", bound.name))
+                }
+                None => Label::new(span).message(format!("@{} value {}", bound.name, bound.value)),
+            }
+        };
+        let mut ordered = bounds.clone();
+        ordered.sort_by_key(|bound| !bound.is_local());
+        let mut diag = self.ctx.diag_span(
+            Self::name(),
+            Self::category(),
+            format!("bounds leave no valid enumerator of `{enum_name}`"),
+            label(&ordered[0]),
+        );
+        for bound in &ordered[1..] {
+            diag = diag.label(label(bound));
+        }
+        let listed = values
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        diag = diag.help(format!("`{enum_name}` enumerator values are {listed}"));
+        Self::report(self.ctx, diag);
     }
 
     fn is_numeric_target(&self, ty: &Ty) -> bool {
@@ -558,7 +693,9 @@ impl<'a> RangeBound<'a> {
         }
         self.check_annotation_values(target.annotations(), ty);
         let interval = self.interval(target, ty);
-        self.check_order(&interval);
+        if !self.check_order(&interval, ty) {
+            self.check_enum_domain(&interval, ty);
+        }
     }
 }
 

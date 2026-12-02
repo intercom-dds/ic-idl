@@ -657,3 +657,67 @@ fn numeric_bound_on_non_numeric_typedef() {
 ";
     assert_snapshot!(test_lint_hir(source));
 }
+
+#[test]
+fn exclusive_bound_leaves_no_enumerator() {
+    let source = r"
+enum E { A, B };
+
+struct Foo {
+    @ext::exclusive_minimum(1) E value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn inherited_bounds_leave_no_enumerator() {
+    let source = r"
+enum E { @value(0) A, @value(10) B };
+@ext::exclusive_minimum(A) typedef E High;
+@ext::exclusive_minimum(B) typedef E Empty;
+
+struct Foo {
+    @max(9) High value;
+    @max(20) Empty unchanged;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn enum_bounds_with_valid_enumerators_are_accepted() {
+    let source = r"
+enum E { A, B, C };
+
+struct Foo {
+    @ext::exclusive_minimum(A) @max(C) E a;
+    @min(1) @ext::exclusive_maximum(2) E b;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}
+
+#[test]
+fn adjacent_exclusive_double_bounds_are_empty() {
+    let source = r"
+struct Foo {
+    @ext::exclusive_minimum(1.0) @ext::exclusive_maximum(1.0000000000000002) double value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn adjacent_exclusive_float_bounds_use_single_precision() {
+    let source = r"
+struct Foo {
+    @ext::exclusive_minimum(1.0) @ext::exclusive_maximum(1.0000001) float narrow;
+    @ext::exclusive_minimum(1.0) @ext::exclusive_maximum(1.0000001) double wide;
+};
+";
+    let output = test_lint_hir(source);
+    assert_eq!(output.matches("range-bound").count(), 1, "{output}");
+    assert!(output.contains("float narrow"), "{output}");
+}

@@ -748,17 +748,15 @@ struct Bad {
 }
 
 #[test]
-fn bounds_on_arrays_and_sequences_apply_to_elements() {
+fn element_bounds_are_declared_on_element_typedef() {
     let source = r"
-typedef long Row[4];
-@max(100) typedef sequence<short> Samples;
+@range(min = 0, max = 10) typedef long Cell;
+typedef Cell Row[4];
 
 struct Good {
-    @range(min = 0, max = 10) long cells[4];
-    @min(0) Row row;
-    @min(0) Samples samples;
-    @ext::exclusive_maximum(1.0) sequence<double, 8> ratios;
-    @min(0) long grid[2][3];
+    Cell cells[4];
+    Row row;
+    sequence<Cell> samples;
 };
 ";
     let output = test_lint_hir(source);
@@ -766,12 +764,14 @@ struct Good {
 }
 
 #[test]
-fn invalid_bounds_on_arrays_and_sequences() {
+fn numeric_bounds_on_arrays_and_sequences() {
     let source = r"
+typedef long Row[4];
+
 struct Bad {
-    @max(256) octet bytes[4];
-    @min(5) @max(1) sequence<long> values;
-    @min(0) sequence<string> names;
+    @range(min = 0, max = 10) long cells[4];
+    @min(0) Row row;
+    @max(100) sequence<short> samples;
 };
 ";
     assert_snapshot!(test_lint_hir(source));

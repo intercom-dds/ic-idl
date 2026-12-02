@@ -671,16 +671,6 @@ impl<'a> RangeBound<'a> {
         Self::report(self.ctx, diag);
     }
 
-    fn element_ty(&self, ty: &Ty) -> Ty {
-        let mut resolved = self.hir.context.resolve_ty(ty);
-        while let TyKind::Array { ty: element, .. } | TyKind::Sequence { ty: element, .. } =
-            &resolved.kind
-        {
-            resolved = self.hir.context.resolve_ty(element);
-        }
-        resolved
-    }
-
     fn is_numeric_target(&self, ty: &Ty) -> bool {
         match self.hir.context.resolve_ty(ty).kind {
             TyKind::Primitive(PrimitiveTy::Void | PrimitiveTy::Bool) => false,
@@ -719,7 +709,6 @@ impl<'a> RangeBound<'a> {
         let Some(ty) = target.ty() else {
             return;
         };
-        let ty = &self.element_ty(ty);
         if !self.check_target_type(target.annotations(), ty) {
             return;
         }

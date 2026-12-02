@@ -35,11 +35,9 @@ use ic_hir_analysis::annotation::annotation_argument;
 use ic_hir_analysis::constraint::{
     BoundSource, ConstraintKind, ConstraintTarget, NumericBound, constraint_chain, constraint_kind,
 };
-use ic_hir_analysis::numeric::coerce;
 
 use crate::{Category, Lint, LintCtx};
 
-/// Checks that `@min`, `@max`, `@range`, `@ext::exclusive_minimum` and `@ext::exclusive_maximum` annotations are valid
 pub struct RangeBound<'a> {
     ctx: &'a LintCtx<'a>,
     hir: &'a ic_hir::ResolvedGraph,
@@ -196,12 +194,12 @@ impl<'a> RangeBound<'a> {
         )
     }
 
-    fn parse_value(&self, value: &Numeric, ty: &Ty) -> Option<BoundValue> {
+    fn parse_value(&self, value: &Numeric, ty: &Ty, source: BoundSource) -> Option<BoundValue> {
         if self.is_floating(ty) {
             return self.numeric_float(value).map(BoundValue::Float);
         }
         let coerced = if let TyKind::Primitive(primitive) = self.hir.context.resolve_ty(ty).kind {
-            coerce(value, primitive)
+            source.coerce(value, primitive)
         } else {
             None
         };
@@ -220,7 +218,12 @@ impl<'a> RangeBound<'a> {
         else {
             return Ok(None);
         };
-        if let Some(value) = self.parse_value(&argument_value.value, ty) {
+        let Some(source) = constraint_kind(&self.hir.context, annotation)
+            .and_then(|kind| kind.bound_source(argument))
+        else {
+            return Ok(None);
+        };
+        if let Some(value) = self.parse_value(&argument_value.value, ty, source) {
             return Ok(Some(value));
         }
 
@@ -317,9 +320,29 @@ impl<'a> RangeBound<'a> {
         }
     }
 
-    fn check_value_in_bounds(&self, value: i128, ty: &Ty, ann: &Ann, annotation_type: &str) {
+    fn check_value_in_bounds(
+        &self,
+        value: i128,
+        ty: &Ty,
+        ann: &Ann,
+        annotation_type: &str,
+        kind: ConstraintKind,
+    ) {
         if let Some((min_bound, max_bound)) = self.get_type_bounds(ty) {
-            if value < min_bound {
+            let (lowest, highest) = match kind {
+                ConstraintKind::Lower { exclusive: true } => (min_bound - 1, max_bound),
+                ConstraintKind::Upper { exclusive: true } => (min_bound, max_bound + 1),
+                _ => (min_bound, max_bound),
+            };
+            let help = if (lowest, highest) == (min_bound, max_bound) {
+                format!("valid range is {min_bound}..{max_bound}")
+            } else {
+                format!(
+                    "valid range is {min_bound}..{max_bound}; @{annotation_type} accepts \
+                     {lowest}..{highest}"
+                )
+            };
+            if value < lowest {
                 let diag = self
                     .ctx
                     .diag_span(
@@ -331,9 +354,9 @@ impl<'a> RangeBound<'a> {
                         ),
                         Label::new(ann.ident.span).message("value out of bounds"),
                     )
-                    .help(format!("valid range is {min_bound}..{max_bound}"));
+                    .help(help);
                 Self::report(self.ctx, diag);
-            } else if value > max_bound {
+            } else if value > highest {
                 let diag = self
                     .ctx
                     .diag_span(
@@ -344,7 +367,7 @@ impl<'a> RangeBound<'a> {
                         ),
                         Label::new(ann.ident.span).message("value out of bounds"),
                     )
-                    .help(format!("valid range is {min_bound}..{max_bound}"));
+                    .help(help);
                 Self::report(self.ctx, diag);
             }
         }
@@ -359,10 +382,10 @@ impl<'a> RangeBound<'a> {
         };
 
         if let Some(BoundValue::Integer(min)) = min {
-            self.check_value_in_bounds(min, ty, annotation, "range min");
+            self.check_value_in_bounds(min, ty, annotation, "range min", ConstraintKind::Range);
         }
         if let Some(BoundValue::Integer(max)) = max {
-            self.check_value_in_bounds(max, ty, annotation, "range max");
+            self.check_value_in_bounds(max, ty, annotation, "range max", ConstraintKind::Range);
         }
 
         if let (Some(min), Some(max)) = (min, max)
@@ -394,20 +417,18 @@ impl<'a> RangeBound<'a> {
 
     fn check_annotation_values(&self, annotations: &[Ann], ty: &Ty) {
         for annotation in annotations {
-            let label = match constraint_kind(&self.hir.context, annotation) {
+            let kind = match constraint_kind(&self.hir.context, annotation) {
                 Some(ConstraintKind::Range) => {
                     self.check_range_annotation(annotation, ty);
                     continue;
                 }
-                Some(kind @ (ConstraintKind::Lower { .. } | ConstraintKind::Upper { .. })) => {
-                    kind.name()
-                }
+                Some(kind @ (ConstraintKind::Lower { .. } | ConstraintKind::Upper { .. })) => kind,
                 _ => continue,
             };
             if let Ok(Some(BoundValue::Integer(value))) =
-                self.annotation_value(annotation, "value", label, ty)
+                self.annotation_value(annotation, "value", kind.name(), ty)
             {
-                self.check_value_in_bounds(value, ty, annotation, label);
+                self.check_value_in_bounds(value, ty, annotation, kind.name(), kind);
             }
         }
     }
@@ -415,7 +436,7 @@ impl<'a> RangeBound<'a> {
     fn bound(&self, bound: Option<&NumericBound<'a>>, ty: &Ty) -> Option<Bound<'a>> {
         let bound = bound?;
         Some(Bound {
-            value: self.parse_value(bound.value, ty)?,
+            value: self.parse_value(bound.value, ty, bound.source)?,
             exclusive: bound.exclusive,
             name: bound_name(bound.source),
             annotation: bound.annotation,
@@ -650,6 +671,16 @@ impl<'a> RangeBound<'a> {
         Self::report(self.ctx, diag);
     }
 
+    fn element_ty(&self, ty: &Ty) -> Ty {
+        let mut resolved = self.hir.context.resolve_ty(ty);
+        while let TyKind::Array { ty: element, .. } | TyKind::Sequence { ty: element, .. } =
+            &resolved.kind
+        {
+            resolved = self.hir.context.resolve_ty(element);
+        }
+        resolved
+    }
+
     fn is_numeric_target(&self, ty: &Ty) -> bool {
         match self.hir.context.resolve_ty(ty).kind {
             TyKind::Primitive(PrimitiveTy::Void | PrimitiveTy::Bool) => false,
@@ -688,6 +719,7 @@ impl<'a> RangeBound<'a> {
         let Some(ty) = target.ty() else {
             return;
         };
+        let ty = &self.element_ty(ty);
         if !self.check_target_type(target.annotations(), ty) {
             return;
         }

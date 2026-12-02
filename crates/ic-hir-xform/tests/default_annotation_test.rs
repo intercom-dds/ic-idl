@@ -586,6 +586,38 @@ fn cross_category_bounds() {
 }
 
 #[test]
+fn fractional_integer_bounds_keep_admitted_values() {
+    let hir = parse_and_transform(
+        r"
+        struct Test {
+            @min(1.5) @max(-1.5) long inclusive;
+            @ext::exclusive_minimum(-3.5) @ext::exclusive_maximum(3.5) long exclusive;
+            @range(max = 3.5, min = 1.5) long named;
+        };
+        ",
+    );
+
+    let DefKind::Struct(test) = &hir
+        .iter()
+        .find(|def| def.ident.name == "Test")
+        .unwrap()
+        .kind
+    else {
+        panic!("Expected struct")
+    };
+    let values = |member: usize| {
+        test.members[member]
+            .annotations
+            .iter()
+            .flat_map(|annotation| annotation.args.iter().map(|arg| arg.value.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(values(0), [Numeric::Int32(2), Numeric::Int32(-2)]);
+    assert_eq!(values(1), [Numeric::Int32(-4), Numeric::Int32(4)]);
+    assert_eq!(values(2), [Numeric::Int32(2), Numeric::Int32(3)]);
+}
+
+#[test]
 fn double_to_float() {
     let idl = r"
         struct Test {

@@ -721,3 +721,84 @@ struct Foo {
     assert_eq!(output.matches("range-bound").count(), 1, "{output}");
     assert!(output.contains("float narrow"), "{output}");
 }
+
+#[test]
+fn fractional_bounds_on_integers_keep_admitted_values() {
+    let source = r"
+struct Good {
+    @ext::exclusive_minimum(-3.5) @ext::exclusive_maximum(3.5) long symmetric;
+    @min(2.5) @max(3.5) long single;
+    @ext::exclusive_minimum(2.5) @ext::exclusive_maximum(3.5) long exclusive_single;
+    @min(-3.5) @max(-2.5) long negative;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}
+
+#[test]
+fn fractional_bounds_on_integers_leave_no_values() {
+    let source = r"
+struct Bad {
+    @min(1.5) @max(1.2) long inclusive;
+    @ext::exclusive_minimum(0.5) @ext::exclusive_maximum(1) long exclusive;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn bounds_on_arrays_and_sequences_apply_to_elements() {
+    let source = r"
+typedef long Row[4];
+@max(100) typedef sequence<short> Samples;
+
+struct Good {
+    @range(min = 0, max = 10) long cells[4];
+    @min(0) Row row;
+    @min(0) Samples samples;
+    @ext::exclusive_maximum(1.0) sequence<double, 8> ratios;
+    @min(0) long grid[2][3];
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}
+
+#[test]
+fn invalid_bounds_on_arrays_and_sequences() {
+    let source = r"
+struct Bad {
+    @max(256) octet bytes[4];
+    @min(5) @max(1) sequence<long> values;
+    @min(0) sequence<string> names;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn exclusive_bounds_adjacent_to_type_range() {
+    let source = r"
+struct Good {
+    @ext::exclusive_minimum(-1) unsigned long count;
+    @ext::exclusive_maximum(256) octet byte;
+    @ext::exclusive_minimum(-1) @ext::exclusive_maximum(256) octet full;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}
+
+#[test]
+fn exclusive_bounds_beyond_type_range() {
+    let source = r"
+struct Bad {
+    @ext::exclusive_minimum(-2) unsigned long count;
+    @ext::exclusive_maximum(257) octet byte;
+    @ext::exclusive_maximum(-1) octet below;
+    @ext::exclusive_minimum(256) octet above;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}

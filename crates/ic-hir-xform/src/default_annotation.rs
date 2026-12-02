@@ -39,15 +39,20 @@ use ic_hir::hir::{
     Ann, AnnotationTy, Def, DefFlags, DefId, DefKind, Member, Numeric, Ty, TyKind, UnionTy, Variant,
 };
 use ic_hir::{Context, ResolvedGraph};
-use ic_hir_analysis::constraint::{ConstraintKind, constraint_kind_of_def};
+use ic_hir_analysis::constraint::{BoundSource, ConstraintKind, constraint_kind_of_def};
 use ic_hir_analysis::numeric::{coerce, integer_value};
 use tracing::{debug, debug_span};
+
+struct ValueAnnotation {
+    bound: Option<ConstraintKind>,
+    params: Vec<String>,
+}
 
 struct DefaultAnnotation {
     enum_fields: HashMap<DefId, Vec<(i128, DefId)>>,
     typedef_targets: HashMap<DefId, TyKind>,
     const_values: HashMap<DefId, Numeric>,
-    value_annotations: Vec<DefId>,
+    value_annotations: HashMap<DefId, ValueAnnotation>,
 }
 
 impl DefaultAnnotation {
@@ -55,7 +60,7 @@ impl DefaultAnnotation {
         let mut enum_fields = HashMap::new();
         let mut typedef_targets = HashMap::new();
         let mut const_values = HashMap::new();
-        let mut value_annotations = Vec::new();
+        let mut value_annotations = HashMap::new();
 
         for (def_id, def) in &context.definitions {
             match &def.kind {
@@ -69,13 +74,18 @@ impl DefaultAnnotation {
                 DefKind::Const(const_ty) => {
                     const_values.insert(def_id, const_ty.value.clone());
                 }
-                DefKind::Annotation(_)
-                    if (def.flags.contains(DefFlags::IS_BUILTIN)
-                        && def.ident.name == "default")
-                        || constraint_kind_of_def(def)
-                            .is_some_and(ConstraintKind::is_numeric_bound) =>
-                {
-                    value_annotations.push(def_id);
+                DefKind::Annotation(annotation_ty) => {
+                    let bound = constraint_kind_of_def(def).filter(|kind| kind.is_numeric_bound());
+                    let is_default =
+                        def.flags.contains(DefFlags::IS_BUILTIN) && def.ident.name == "default";
+                    if bound.is_some() || is_default {
+                        let params = annotation_ty
+                            .params
+                            .iter()
+                            .map(|param| param.ident.name.clone())
+                            .collect();
+                        value_annotations.insert(def_id, ValueAnnotation { bound, params });
+                    }
                 }
                 _ => {}
             }
@@ -113,9 +123,17 @@ impl DefaultAnnotation {
         ty
     }
 
-    fn coerce_numeric(&self, value: &Numeric, target_ty: &Ty) -> Option<Numeric> {
+    fn coerce_numeric(
+        &self,
+        value: &Numeric,
+        target_ty: &Ty,
+        source: Option<BoundSource>,
+    ) -> Option<Numeric> {
         match self.resolve_ty_kind(&target_ty.kind) {
-            TyKind::Primitive(primitive) => coerce(value, *primitive),
+            TyKind::Primitive(primitive) => match source {
+                Some(source) => source.coerce(value, *primitive),
+                None => coerce(value, *primitive),
+            },
             TyKind::Adt(def_id) => self.coerce_int_to_enum(value, *def_id),
             _ => None,
         }
@@ -159,15 +177,25 @@ impl DefaultAnnotation {
 
     fn process_annotations(&self, annotations: &mut [Ann], ty: &Ty) {
         for annotation in annotations {
-            if !annotation
+            let Some(value_annotation) = annotation
                 .def_id
-                .is_some_and(|def_id| self.value_annotations.contains(&def_id))
-            {
+                .and_then(|def_id| self.value_annotations.get(&def_id))
+            else {
                 continue;
-            }
+            };
 
+            let mut positional = value_annotation.params.iter();
             for arg in &mut annotation.args {
-                if let Some(coerced) = self.coerce_numeric(&arg.value, ty) {
+                let name = if arg.ident.name.is_empty() {
+                    positional.next().map(String::as_str)
+                } else {
+                    Some(arg.ident.name.as_str())
+                };
+                let source = value_annotation
+                    .bound
+                    .zip(name)
+                    .and_then(|(kind, name)| kind.bound_source(name));
+                if let Some(coerced) = self.coerce_numeric(&arg.value, ty, source) {
                     arg.value = coerced;
                     arg.ty = Some(ty.clone());
                 }

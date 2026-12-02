@@ -164,41 +164,51 @@ impl DuplicateBounds<'_> {
         local: &BoundAnnotations<'_>,
         location: &str,
     ) {
+        let mut pending_range = local.range;
+        let mut pending_lower = local.lower;
+        let mut pending_upper = local.upper;
+
         for level in constraint_chain(&self.hir.context, target).skip(1) {
+            if pending_range.is_none() && pending_lower.is_none() && pending_upper.is_none() {
+                break;
+            }
             let Some(def) = level.origin else {
                 continue;
             };
             let typedef_bounds = BoundAnnotations::collect(&self.hir.context, level.annotations);
             let typedef_name = def.ident.name.as_str();
 
-            if let Some(local_range) = local.range {
+            if let Some(local_range) = pending_range {
                 if let Some(typedef_ann) = typedef_bounds
                     .range
                     .or(typedef_bounds.lower)
                     .or(typedef_bounds.upper)
                 {
                     self.report_edge_pair(local_range, typedef_ann, typedef_name, location, "");
+                    pending_range = None;
                 }
-            } else {
-                let mut range_reported = false;
-                for (local_ann, typedef_ann, edge_word) in [
-                    (local.lower, typedef_bounds.lower, "lower"),
-                    (local.upper, typedef_bounds.upper, "upper"),
-                ] {
-                    let Some(local_ann) = local_ann else {
-                        continue;
-                    };
-                    if let Some(typedef_ann) = typedef_ann {
-                        self.report_edge_pair(
-                            local_ann,
-                            typedef_ann,
-                            typedef_name,
-                            location,
-                            edge_word,
-                        );
-                    } else if let Some(typedef_range) = typedef_bounds.range
-                        && !range_reported
-                    {
+                continue;
+            }
+
+            let mut range_reported = false;
+            for (pending, typedef_ann, edge_word) in [
+                (&mut pending_lower, typedef_bounds.lower, "lower"),
+                (&mut pending_upper, typedef_bounds.upper, "upper"),
+            ] {
+                let Some(local_ann) = *pending else {
+                    continue;
+                };
+                if let Some(typedef_ann) = typedef_ann {
+                    self.report_edge_pair(
+                        local_ann,
+                        typedef_ann,
+                        typedef_name,
+                        location,
+                        edge_word,
+                    );
+                    *pending = None;
+                } else if let Some(typedef_range) = typedef_bounds.range {
+                    if !range_reported {
                         self.report_edge_pair(
                             local_ann,
                             typedef_range,
@@ -208,6 +218,7 @@ impl DuplicateBounds<'_> {
                         );
                         range_reported = true;
                     }
+                    *pending = None;
                 }
             }
         }

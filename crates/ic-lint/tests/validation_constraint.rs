@@ -220,3 +220,58 @@ struct Foo {
     let output = test_lint_hir(source);
     assert!(output.is_empty(), "{output}");
 }
+
+#[test]
+fn constant_lengths_are_checked() {
+    let source = r"
+const unsigned long MIN_LENGTH = 9;
+const unsigned long MAX_LENGTH = 2;
+const unsigned long ITEMS = 5;
+
+struct Foo {
+    @ext::min_length(MIN_LENGTH) @ext::max_length(MAX_LENGTH) string name;
+    @ext::min_items(ITEMS) sequence<long, 3> readings;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn constant_lengths_are_accepted() {
+    let source = r"
+const unsigned long MIN_LENGTH = 2;
+const unsigned long MAX_LENGTH = 9;
+
+struct Foo {
+    @ext::min_length(MIN_LENGTH) @ext::max_length(MAX_LENGTH) string name;
+    @ext::min_items(MIN_LENGTH) sequence<long, 3> readings;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}
+
+#[test]
+fn negative_constant_lengths_are_rejected() {
+    let source = r"
+const long NEGATIVE = -4;
+
+struct Foo {
+    @ext::min_length(NEGATIVE) string a;
+    @ext::max_length(NEGATIVE) string b;
+    @ext::min_items(NEGATIVE) sequence<long> c;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn type_bound_is_checked_against_matching_constraint() {
+    let source = r"
+struct Foo {
+    @ext::min_items(5) string<3> a;
+    @ext::min_length(20) sequence<long, 10> b;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}

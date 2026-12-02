@@ -438,3 +438,18 @@ struct S {
 ";
     assert_snapshot!(test_lint_hir(source));
 }
+
+#[test]
+fn repeated_bound_reports_nearest_typedef_only() {
+    let source = r"
+@min(0) typedef long Base;
+@min(1) typedef Base Mid;
+
+struct Foo {
+    @min(2) Mid a;
+};
+";
+    let output = test_lint_hir(source);
+    assert_eq!(output.matches("duplicate-bounds").count(), 2, "{output}");
+    assert_snapshot!(output);
+}

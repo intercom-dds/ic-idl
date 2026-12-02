@@ -34,38 +34,28 @@
 
 use ic_hir::Context;
 use ic_hir::hir::{
-    Ann, AnnParam, Def, DefFlags, DefId, DefKind, Member, Numeric, Ty, TyKind, Variant,
+    Ann, AnnParam, Def, DefFlags, DefId, DefKind, Member, Numeric, PrimitiveTy, Ty, TyKind, Variant,
 };
 
 use crate::annotation::{annotation_argument, builtin_annotation_def};
-use crate::numeric::integer_value;
+use crate::numeric::{coerce, integer_value};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PatternDialect {
-    /// `@ext::pattern_ecma262`
     Ecma262,
-    /// `@ext::pattern_python`
     Python,
-    /// `@ext::pattern_xsd`
     Xsd,
 }
 
 /// The constraint a builtin annotation expresses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConstraintKind {
-    /// `@min` or `@ext::exclusive_minimum`
     Lower { exclusive: bool },
-    /// `@max` or `@ext::exclusive_maximum`
     Upper { exclusive: bool },
-    /// `@range`
     Range,
-    /// `@ext::min_length`
     MinLength,
-    /// `@ext::max_length`
     MaxLength,
-    /// `@ext::min_items`
     MinItems,
-    /// `@ext::pattern_ecma262`, `@ext::pattern_python`, or `@ext::pattern_xsd`
     Pattern(PatternDialect),
 }
 
@@ -88,6 +78,20 @@ impl ConstraintKind {
         }
     }
 
+    /// The bound supplied by the annotation parameter named `argument`.
+    #[must_use]
+    pub fn bound_source(self, argument: &str) -> Option<BoundSource> {
+        Some(match (self, argument) {
+            (Self::Lower { exclusive: false }, "value") => BoundSource::Min,
+            (Self::Lower { exclusive: true }, "value") => BoundSource::ExclusiveMinimum,
+            (Self::Upper { exclusive: false }, "value") => BoundSource::Max,
+            (Self::Upper { exclusive: true }, "value") => BoundSource::ExclusiveMaximum,
+            (Self::Range, "min") => BoundSource::RangeMin,
+            (Self::Range, "max") => BoundSource::RangeMax,
+            _ => return None,
+        })
+    }
+
     #[must_use]
     pub fn is_numeric_bound(self) -> bool {
         matches!(self, Self::Lower { .. } | Self::Upper { .. } | Self::Range)
@@ -103,6 +107,29 @@ pub enum BoundSource {
     ExclusiveMaximum,
     RangeMin,
     RangeMax,
+}
+
+impl BoundSource {
+    /// Coerces a bound value to `primitive`. A fractional value on an integer primitive is
+    /// rounded to the bound that admits the same integers: inclusive lower and exclusive upper
+    /// bounds round up, inclusive upper and exclusive lower bounds round down.
+    #[must_use]
+    pub fn coerce(self, value: &Numeric, primitive: PrimitiveTy) -> Option<Numeric> {
+        let fractional = match (value, primitive) {
+            (_, PrimitiveTy::Float32 | PrimitiveTy::Float64 | PrimitiveTy::Float128) => None,
+            (Numeric::Float(value), _) => Some(f64::from(*value)),
+            (Numeric::Double(value), _) => Some(*value),
+            _ => None,
+        };
+        let Some(fractional) = fractional else {
+            return coerce(value, primitive);
+        };
+        let rounded = match self {
+            Self::Min | Self::RangeMin | Self::ExclusiveMaximum => fractional.ceil(),
+            Self::Max | Self::RangeMax | Self::ExclusiveMinimum => fractional.floor(),
+        };
+        coerce(&Numeric::Double(rounded), primitive)
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -256,13 +283,32 @@ fn numeric_bound<'a>(
     })
 }
 
+/// The value of a length or item count argument, read through constant references. `None` when
+/// the value is not a non-negative integer.
+#[must_use]
+pub fn length_value(ctx: &Context, value: &Numeric) -> Option<u64> {
+    let mut value = value;
+    let mut visited = Vec::new();
+    while let Numeric::Const(def_id) = value {
+        if visited.contains(def_id) {
+            return None;
+        }
+        visited.push(*def_id);
+        let DefKind::Const(constant) = &ctx.type_of(*def_id).kind else {
+            return None;
+        };
+        value = &constant.value;
+    }
+    u64::try_from(integer_value(value)?).ok()
+}
+
 fn length_limit<'a>(
     ctx: &Context,
     annotation: &'a Ann,
     origin: Option<&'a Def>,
 ) -> Option<LengthLimit<'a>> {
     let argument = annotation_argument(ctx, annotation, "value")?;
-    let value = u64::try_from(integer_value(&argument.value)?).ok()?;
+    let value = length_value(ctx, &argument.value)?;
     Some(LengthLimit {
         value,
         annotation,

@@ -391,3 +391,67 @@ fn names_constraint_kinds_canonically() {
         "ext::pattern_python"
     );
 }
+
+#[test]
+fn resolves_lengths_through_constants() {
+    let hir = common::parse_and_resolve_successfully(
+        r"
+        const unsigned long BASE = 4;
+        const unsigned long LIMIT = BASE;
+        const long NEGATIVE = -1;
+
+        struct S {
+            @ext::min_length(BASE) @ext::max_length(LIMIT) string a;
+            @ext::min_items(LIMIT) sequence<long> b;
+            @ext::min_length(NEGATIVE) string c;
+        };
+        ",
+    );
+    let members = members(&hir, "S");
+
+    let lengths = declared_constraints(&hir.context, &members[0]);
+    assert_eq!(lengths.min_length.unwrap().value, 4);
+    assert_eq!(lengths.max_length.unwrap().value, 4);
+    let items = declared_constraints(&hir.context, &members[1]);
+    assert_eq!(items.min_items.unwrap().value, 4);
+    assert!(
+        declared_constraints(&hir.context, &members[2])
+            .min_length
+            .is_none()
+    );
+}
+
+#[test]
+fn fractional_bounds_round_to_admitted_integers() {
+    let coerce = |source: BoundSource, value: f64| {
+        source.coerce(&Numeric::Double(value), ic_hir::hir::PrimitiveTy::Int32)
+    };
+
+    assert_eq!(coerce(BoundSource::Min, 1.5), Some(Numeric::Int32(2)));
+    assert_eq!(coerce(BoundSource::Min, -1.5), Some(Numeric::Int32(-1)));
+    assert_eq!(coerce(BoundSource::RangeMin, 1.5), Some(Numeric::Int32(2)));
+    assert_eq!(coerce(BoundSource::Max, 1.5), Some(Numeric::Int32(1)));
+    assert_eq!(coerce(BoundSource::Max, -1.5), Some(Numeric::Int32(-2)));
+    assert_eq!(coerce(BoundSource::RangeMax, 1.5), Some(Numeric::Int32(1)));
+    assert_eq!(
+        coerce(BoundSource::ExclusiveMinimum, 3.5),
+        Some(Numeric::Int32(3))
+    );
+    assert_eq!(
+        coerce(BoundSource::ExclusiveMinimum, -3.5),
+        Some(Numeric::Int32(-4))
+    );
+    assert_eq!(
+        coerce(BoundSource::ExclusiveMaximum, 3.5),
+        Some(Numeric::Int32(4))
+    );
+    assert_eq!(
+        coerce(BoundSource::ExclusiveMaximum, -3.5),
+        Some(Numeric::Int32(-3))
+    );
+    assert_eq!(coerce(BoundSource::Max, 3.0), Some(Numeric::Int32(3)));
+    assert_eq!(
+        BoundSource::Max.coerce(&Numeric::Double(1.5), ic_hir::hir::PrimitiveTy::Float64),
+        Some(Numeric::Double(1.5))
+    );
+}

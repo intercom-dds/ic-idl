@@ -29,15 +29,14 @@ use ic_diagnostic::Label;
 use ic_hir::hir::{Ann, AnnParam, Def, DefKind, Member, Ty, TyKind, Variant};
 use ic_hir::visit::Visitor;
 use ic_hir::{ResolvedGraph, visit};
+use ic_hir_analysis::annotation::annotation_argument;
 use ic_hir_analysis::constraint::{
     ConstraintKind, ConstraintTarget, Constraints, LengthLimit, constraint_chain, constraint_kind,
-    declared_constraints, effective_constraints,
+    declared_constraints, effective_constraints, length_value,
 };
 
 use crate::{Category, Lint, LintCtx};
 
-/// Checks targets and values of `@ext::min_length`, `@ext::max_length`, `@ext::min_items`,
-/// and `@ext::pattern_*` annotations
 pub struct ValidationConstraint<'a> {
     ctx: &'a LintCtx<'a>,
     hir: &'a ResolvedGraph,
@@ -102,19 +101,55 @@ impl<'a> ValidationConstraint<'a> {
         }
     }
 
-    fn check_type_bound(&self, limit: Option<LengthLimit<'_>>, ty: &Ty) {
+    fn check_values(&self, target: &(impl ConstraintTarget + ?Sized)) {
+        let ctx = &self.hir.context;
+        for annotation in target.annotations() {
+            let Some(
+                kind @ (ConstraintKind::MinLength
+                | ConstraintKind::MaxLength
+                | ConstraintKind::MinItems),
+            ) = constraint_kind(ctx, annotation)
+            else {
+                continue;
+            };
+            let Some(argument) = annotation_argument(ctx, annotation, "value") else {
+                continue;
+            };
+            if length_value(ctx, &argument.value).is_none() {
+                self.emit(
+                    format!("@{} value must be a non-negative integer", kind.name()),
+                    Label::new(argument.ident.span).message("must be a non-negative integer"),
+                    None,
+                );
+            }
+        }
+    }
+
+    fn check_type_bound(
+        &self,
+        limit: Option<LengthLimit<'_>>,
+        constraint: ConstraintKind,
+        ty: &Ty,
+    ) {
         let Some(limit) = limit else {
             return;
         };
-        let (annotation_name, kind, bound) = match self.hir.context.resolve_ty(ty).kind {
-            TyKind::String {
-                bound: Some(bound), ..
-            } => ("min_length", "string", bound),
-            TyKind::Sequence {
-                bound: Some(bound), ..
-            } => ("min_items", "sequence", bound),
-            _ => return,
-        };
+        let (annotation_name, kind, bound) =
+            match (constraint, self.hir.context.resolve_ty(ty).kind) {
+                (
+                    ConstraintKind::MinLength,
+                    TyKind::String {
+                        bound: Some(bound), ..
+                    },
+                ) => ("min_length", "string", bound),
+                (
+                    ConstraintKind::MinItems,
+                    TyKind::Sequence {
+                        bound: Some(bound), ..
+                    },
+                ) => ("min_items", "sequence", bound),
+                _ => return,
+            };
         let bound = u64::try_from(bound).unwrap_or(u64::MAX);
         if limit.value > bound {
             self.emit(
@@ -254,11 +289,12 @@ impl<'a> ValidationConstraint<'a> {
             return;
         };
         self.check_targets(target, ty);
+        self.check_values(target);
         self.check_repeated(target, location);
 
         let declared = declared_constraints(&self.hir.context, target);
-        self.check_type_bound(declared.min_length, ty);
-        self.check_type_bound(declared.min_items, ty);
+        self.check_type_bound(declared.min_length, ConstraintKind::MinLength, ty);
+        self.check_type_bound(declared.min_items, ConstraintKind::MinItems, ty);
         if declared.min_length.is_some() || declared.max_length.is_some() {
             self.check_length_order(target);
         }

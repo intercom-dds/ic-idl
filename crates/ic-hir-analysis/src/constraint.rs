@@ -287,6 +287,10 @@ fn numeric_bound<'a>(
 /// the value is not a non-negative integer.
 #[must_use]
 pub fn length_value(ctx: &Context, value: &Numeric) -> Option<u64> {
+    u64::try_from(integer_value(resolve_constant(ctx, value)?)?).ok()
+}
+
+fn resolve_constant<'a>(ctx: &'a Context, value: &'a Numeric) -> Option<&'a Numeric> {
     let mut value = value;
     let mut visited = Vec::new();
     while let Numeric::Const(def_id) = value {
@@ -299,7 +303,7 @@ pub fn length_value(ctx: &Context, value: &Numeric) -> Option<u64> {
         };
         value = &constant.value;
     }
-    u64::try_from(integer_value(value)?).ok()
+    Some(value)
 }
 
 fn length_limit<'a>(
@@ -317,13 +321,15 @@ fn length_limit<'a>(
 }
 
 fn pattern<'a>(
-    ctx: &Context,
+    ctx: &'a Context,
     annotation: &'a Ann,
     dialect: PatternDialect,
     origin: Option<&'a Def>,
 ) -> Option<Pattern<'a>> {
     let argument = annotation_argument(ctx, annotation, "value")?;
-    let (Numeric::String(regex) | Numeric::WString(regex)) = &argument.value else {
+    let (Numeric::String(regex) | Numeric::WString(regex)) =
+        resolve_constant(ctx, &argument.value)?
+    else {
         return None;
     };
     Some(Pattern {

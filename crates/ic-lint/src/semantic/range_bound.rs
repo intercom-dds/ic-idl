@@ -187,15 +187,16 @@ impl<'a> Lint<'a> for RangeBound<'a> {
 }
 
 impl<'a> RangeBound<'a> {
-    fn is_floating(&self, ty: &Ty) -> bool {
+    fn is_fractional(&self, ty: &Ty) -> bool {
         matches!(
             self.hir.context.resolve_ty(ty).kind,
             TyKind::Primitive(PrimitiveTy::Float32 | PrimitiveTy::Float64 | PrimitiveTy::Float128)
+                | TyKind::Fixed
         )
     }
 
     fn parse_value(&self, value: &Numeric, ty: &Ty, source: BoundSource) -> Option<BoundValue> {
-        if self.is_floating(ty) {
+        if self.is_fractional(ty) {
             return self.numeric_float(value).map(BoundValue::Float);
         }
         let coerced = if let TyKind::Primitive(primitive) = self.hir.context.resolve_ty(ty).kind {
@@ -227,7 +228,7 @@ impl<'a> RangeBound<'a> {
             return Ok(Some(value));
         }
 
-        let expected = if self.is_floating(ty) {
+        let expected = if self.is_fractional(ty) {
             "a number"
         } else {
             "an integer"

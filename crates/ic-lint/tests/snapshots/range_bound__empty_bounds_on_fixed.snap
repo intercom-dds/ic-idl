@@ -1,0 +1,27 @@
+---
+source: crates/ic-lint/tests/range_bound.rs
+expression: test_lint_hir(source)
+---
+⨯ range-bound: @min value (3.5) is greater than @max value (1.5)
+  @ test.idl:3:6
+
+ 2 │ struct Bad {
+ 3 │     @min(3.5) @max(1.5) fixed<5, 2> inverted;
+   │      ˆˆˆ       ˆˆˆ max value here
+   │      └─ min value here
+ 4 │     @ext::exclusive_minimum(1.25) @max(1.25) fixed<5, 2> excluded;
+ 5 │ };
+
+  ? ensure @min is less than or equal to @max
+
+⨯ range-bound: @ext::exclusive_minimum value (1.25) and @max value (1.25) leave no valid values
+  @ test.idl:4:6
+
+ 2 │ struct Bad {
+ 3 │     @min(3.5) @max(1.5) fixed<5, 2> inverted;
+ 4 │     @ext::exclusive_minimum(1.25) @max(1.25) fixed<5, 2> excluded;
+   │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ        ˆˆˆ max value here
+   │      └─ min value here
+ 5 │ };
+
+  ? an exclusive bound excludes its own value; ensure at least one value lies between the bounds

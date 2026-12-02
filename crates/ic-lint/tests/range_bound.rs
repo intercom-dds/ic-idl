@@ -802,3 +802,28 @@ struct Bad {
 ";
     assert_snapshot!(test_lint_hir(source));
 }
+
+#[test]
+fn fractional_bounds_on_fixed_are_accepted() {
+    let source = r"
+struct Good {
+    @ext::exclusive_minimum(1.25) fixed<5, 2> exclusive;
+    @min(1.25) @max(2.5) fixed<5, 2> inclusive;
+    @range(min = 0.5, max = 9.5) fixed<5, 2> ranged;
+    @min(1) @max(2) fixed<5, 2> whole;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}
+
+#[test]
+fn empty_bounds_on_fixed() {
+    let source = r"
+struct Bad {
+    @min(3.5) @max(1.5) fixed<5, 2> inverted;
+    @ext::exclusive_minimum(1.25) @max(1.25) fixed<5, 2> excluded;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}

@@ -455,3 +455,23 @@ fn fractional_bounds_round_to_admitted_integers() {
         Some(Numeric::Double(1.5))
     );
 }
+
+#[test]
+fn resolves_patterns_through_constants() {
+    let hir = common::parse_and_resolve_successfully(
+        r#"
+        const string BASE = "[a-z]+";
+        const string WORD = BASE;
+
+        struct S {
+            @ext::pattern_xsd(WORD) string a;
+        };
+        "#,
+    );
+    let constraints = declared_constraints(&hir.context, &members(&hir, "S")[0]);
+
+    assert_eq!(
+        constraints.pattern(PatternDialect::Xsd).unwrap().regex,
+        "[a-z]+"
+    );
+}

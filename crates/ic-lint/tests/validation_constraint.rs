@@ -275,3 +275,14 @@ struct Foo {
 ";
     assert_snapshot!(test_lint_hir(source));
 }
+
+#[test]
+fn constant_pattern_repeated_across_typedefs() {
+    let source = r#"
+const string LOWERCASE = "[a-z]+";
+
+@ext::pattern_xsd(LOWERCASE) typedef string Word;
+@ext::pattern_xsd("[a-z]{3}") typedef Word Code;
+"#;
+    assert_snapshot!(test_lint_hir(source));
+}

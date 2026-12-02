@@ -26,7 +26,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 use ic_hir::ResolvedGraph;
-use ic_hir::hir::{DefId, DefKind};
+use ic_hir::hir::{DefFlags, DefId, DefKind};
 
 pub(crate) fn children(hir: &ResolvedGraph, id: DefId) -> &[DefId] {
     match &hir.context.definitions.get(id).kind {
@@ -38,8 +38,18 @@ pub(crate) fn children(hir: &ResolvedGraph, id: DefId) -> &[DefId] {
 pub(crate) fn siblings_mut(
     hir: &mut ResolvedGraph,
     parent: Option<DefId>,
+    id: DefId,
 ) -> Option<&mut Vec<DefId>> {
     match parent {
+        None if hir
+            .context
+            .definitions
+            .get(id)
+            .flags
+            .contains(DefFlags::IS_BUILTIN) =>
+        {
+            Some(&mut hir.builtin_order)
+        }
         None => Some(&mut hir.order),
         Some(parent_id) => match &mut hir.context.definitions.get_mut(parent_id).kind {
             DefKind::Module(module) => Some(&mut module.definitions),
@@ -50,7 +60,7 @@ pub(crate) fn siblings_mut(
 
 pub fn detach(hir: &mut ResolvedGraph, id: DefId) -> Option<usize> {
     let parent = hir.context.definitions.get(id).parent;
-    let siblings = siblings_mut(hir, parent)?;
+    let siblings = siblings_mut(hir, parent, id)?;
     let position = siblings.iter().position(|&child| child == id)?;
 
     let _ = siblings.remove(position);
@@ -60,7 +70,7 @@ pub fn detach(hir: &mut ResolvedGraph, id: DefId) -> Option<usize> {
 pub fn attach(hir: &mut ResolvedGraph, parent: Option<DefId>, id: DefId, position: Option<usize>) {
     hir.context.definitions.get_mut(id).parent = parent;
 
-    let Some(siblings) = siblings_mut(hir, parent) else {
+    let Some(siblings) = siblings_mut(hir, parent, id) else {
         return;
     };
 

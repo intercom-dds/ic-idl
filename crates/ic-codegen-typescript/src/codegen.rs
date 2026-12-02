@@ -38,19 +38,25 @@ use ic_hir::hir::{
 };
 use ic_hir_analysis::annotation::is_optional;
 
+use crate::TypeScriptOptions;
 use crate::imports::{self, FileImports, ImportMap};
-use crate::{TypeScriptOptions, strip_keyword_escape};
 
 pub struct TsGen<'a> {
     hir: &'a ResolvedGraph,
+    original_hir: &'a ResolvedGraph,
     options: TypeScriptOptions,
     imports: ImportMap,
 }
 
 impl<'a> TsGen<'a> {
-    pub fn new(hir: &'a ResolvedGraph, options: TypeScriptOptions) -> Self {
+    pub fn new(
+        hir: &'a ResolvedGraph,
+        original_hir: &'a ResolvedGraph,
+        options: TypeScriptOptions,
+    ) -> Self {
         let mut generator = Self {
             hir,
+            original_hir,
             options,
             imports: ImportMap::default(),
         };
@@ -366,11 +372,8 @@ impl<'a> TsGen<'a> {
         } else {
             for &member_id in members {
                 let member_def = self.hir.context.type_of(member_id);
-                let mut name = member_def.ident.name.as_str();
-                if let Some(val) = strip_keyword_escape(name) {
-                    name = val;
-                }
-                w!(w, member_def.ident.name, ": \"", name, "\",\n");
+                let original_member_def = self.original_hir.context.type_of(member_id);
+                w!(w, member_def.ident.name, ": \"", original_member_def.ident.name, "\",\n");
             }
         }
 

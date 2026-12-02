@@ -45,8 +45,8 @@ describe("multi module", () => {
       const a1: StructA1 = { value: 10 };
       expect(a1.value).toBe(10);
       expect(CONST_A1).toBe(100);
-      expect(EnumA.X).toBe(0);
-      expect(EnumA.Y).toBe(1);
+      expect(EnumA.X).toBe("X");
+      expect(EnumA.Y).toBe("Y");
     });
 
     test("second opening - StructA2 and CONST_A2", () => {
@@ -55,9 +55,9 @@ describe("multi module", () => {
       expect(a2.data).toBe(3.14);
       expect(a2.ref_to_a1.value).toBe(5);
       expect(CONST_A2).toBe(101);
-      expect(EnumA2.P).toBe(0);
-      expect(EnumA2.Q).toBe(1);
-      expect(EnumA2.R).toBe(2);
+      expect(EnumA2.P).toBe("P");
+      expect(EnumA2.Q).toBe("Q");
+      expect(EnumA2.R).toBe("R");
     });
 
     test("third opening - StructA3 and CONST_A3", () => {
@@ -112,12 +112,12 @@ describe("multi module", () => {
 
   describe("enums only module", () => {
     test("enums are exported", () => {
-      expect(Color.RED).toBe(0);
-      expect(Color.GREEN).toBe(1);
-      expect(Color.BLUE).toBe(2);
-      expect(Size.SMALL).toBe(0);
-      expect(Size.MEDIUM).toBe(1);
-      expect(Size.LARGE).toBe(2);
+      expect(Color.RED).toBe("RED");
+      expect(Color.GREEN).toBe("GREEN");
+      expect(Color.BLUE).toBe("BLUE");
+      expect(Size.SMALL).toBe("SMALL");
+      expect(Size.MEDIUM).toBe("MEDIUM");
+      expect(Size.LARGE).toBe("LARGE");
     });
   });
 });

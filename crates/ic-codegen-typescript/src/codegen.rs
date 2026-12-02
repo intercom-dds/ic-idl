@@ -43,14 +43,20 @@ use crate::imports::{self, FileImports, ImportMap};
 
 pub struct TsGen<'a> {
     hir: &'a ResolvedGraph,
+    original_hir: &'a ResolvedGraph,
     options: TypeScriptOptions,
     imports: ImportMap,
 }
 
 impl<'a> TsGen<'a> {
-    pub fn new(hir: &'a ResolvedGraph, options: TypeScriptOptions) -> Self {
+    pub fn new(
+        hir: &'a ResolvedGraph,
+        original_hir: &'a ResolvedGraph,
+        options: TypeScriptOptions,
+    ) -> Self {
         let mut generator = Self {
             hir,
+            original_hir,
             options,
             imports: ImportMap::default(),
         };
@@ -352,7 +358,30 @@ impl<'a> TsGen<'a> {
         w!(w, "}\n\n");
     }
 
-    fn emit_enum_like(&self, w: &mut Twine, def: &Def, members: &[DefId]) {
+    fn emit_enum(&self, w: &mut Twine, def: &Def, members: &[DefId]) {
+        w!(w, "export const ", def.ident.name, " = {\n");
+
+        if self.options.numeric_enums {
+            for &member_id in members {
+                let member_def = self.hir.context.type_of(member_id);
+                if let DefKind::Const(const_ty) = &member_def.kind {
+                    let val = self.format_numeric(&const_ty.value, def.id);
+                    w!(w, member_def.ident.name, ": ", val, ",\n");
+                }
+            }
+        } else {
+            for &member_id in members {
+                let member_def = self.hir.context.type_of(member_id);
+                let original_member_def = self.original_hir.context.type_of(member_id);
+                w!(w, member_def.ident.name, ": \"", original_member_def.ident.name, "\",\n");
+            }
+        }
+
+        w!(w, "} as const;\n");
+        w!(w, "export type ", def.ident.name, " = (typeof ", def.ident.name, ")[keyof typeof ", def.ident.name, "];\n\n");
+    }
+
+    fn emit_bitmask(&self, w: &mut Twine, def: &Def, members: &[DefId]) {
         w!(w, "export enum ", def.ident.name, " {\n");
 
         for &member_id in members {
@@ -581,7 +610,7 @@ impl<'a> TsGen<'a> {
         match &def.kind {
             DefKind::Struct(struct_ty) => self.emit_struct(w, def, struct_ty),
             DefKind::Union(union_ty) => self.emit_union(w, def, union_ty),
-            DefKind::Enum(enum_ty) => self.emit_enum_like(w, def, &enum_ty.fields),
+            DefKind::Enum(enum_ty) => self.emit_enum(w, def, &enum_ty.fields),
             DefKind::Interface(interface_ty) => self.emit_interface(w, def, interface_ty),
             DefKind::Valuetype(valuetype) => self.emit_valuetype(w, def, valuetype),
             DefKind::Except(except_ty) => self.emit_exception(w, def, except_ty),
@@ -595,7 +624,7 @@ impl<'a> TsGen<'a> {
                     self.emit_const(w, def, const_ty);
                 }
             }
-            DefKind::Bitmask(bitmask_ty) => self.emit_enum_like(w, def, &bitmask_ty.flags),
+            DefKind::Bitmask(bitmask_ty) => self.emit_bitmask(w, def, &bitmask_ty.flags),
             DefKind::Module(_) | DefKind::Bitset(_) | DefKind::Annotation(_) | DefKind::Decl(_) => {
             }
         }

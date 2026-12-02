@@ -78,9 +78,9 @@ describe("defaults", () => {
 
   describe("enums", () => {
     test("Priority enum exists with default_literal", () => {
-      expect(Priority.LOW).toBe(0);
-      expect(Priority.MEDIUM).toBe(1);
-      expect(Priority.HIGH).toBe(2);
+      expect(Priority.LOW).toBe("LOW");
+      expect(Priority.MEDIUM).toBe("MEDIUM");
+      expect(Priority.HIGH).toBe("HIGH");
     });
   });
 });

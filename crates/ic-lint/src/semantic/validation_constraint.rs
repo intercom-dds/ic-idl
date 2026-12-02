@@ -26,12 +26,12 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 use ic_diagnostic::Label;
-use ic_hir::hir::{AnnParam, Def, DefKind, Member, Ty, TyKind, Variant};
+use ic_hir::hir::{Ann, AnnParam, Def, DefKind, Member, Ty, TyKind, Variant};
 use ic_hir::visit::Visitor;
 use ic_hir::{ResolvedGraph, visit};
 use ic_hir_analysis::constraint::{
-    ConstraintKind, ConstraintTarget, LengthLimit, constraint_kind, declared_constraints,
-    effective_constraints,
+    ConstraintKind, ConstraintTarget, Constraints, LengthLimit, constraint_chain, constraint_kind,
+    declared_constraints, effective_constraints,
 };
 
 use crate::{Category, Lint, LintCtx};
@@ -53,8 +53,8 @@ impl<'a> Lint<'a> for ValidationConstraint<'a> {
     }
 
     fn description() -> &'static str {
-        "Validates targets and values of @ext::min_length, @ext::max_length, @ext::min_items, \
-         and @ext::pattern_* annotations"
+        "Validates targets, values, and typedef-chain repetition of @ext::min_length, \
+         @ext::max_length, @ext::min_items, and @ext::pattern_* annotations"
     }
 
     fn check_hir(ctx: &'a LintCtx<'_>, hir: &ResolvedGraph) {
@@ -170,11 +170,91 @@ impl<'a> ValidationConstraint<'a> {
         Self::report(self.ctx, diag);
     }
 
-    fn check_annotations(&self, target: &'a (impl ConstraintTarget + ?Sized)) {
+    fn repeatable_constraints<'c>(constraints: &Constraints<'c>) -> Vec<&'c Ann> {
+        [
+            constraints.min_length.map(|limit| limit.annotation),
+            constraints.max_length.map(|limit| limit.annotation),
+            constraints.min_items.map(|limit| limit.annotation),
+        ]
+        .into_iter()
+        .flatten()
+        .chain(
+            constraints
+                .patterns
+                .iter()
+                .map(|pattern| pattern.annotation),
+        )
+        .collect()
+    }
+
+    fn check_repeated(&self, target: &'a (impl ConstraintTarget + ?Sized), location: &str) {
+        let ctx = &self.hir.context;
+        let mut chain = constraint_chain(ctx, target);
+        let Some(declared) = chain.next() else {
+            return;
+        };
+        let mut pending = Self::repeatable_constraints(&declared.constraints);
+
+        for level in chain {
+            let Some(typedef) = level.origin else {
+                continue;
+            };
+            let inherited = Self::repeatable_constraints(&level.constraints);
+            pending.retain(|local| {
+                let kind = constraint_kind(ctx, local);
+                let Some(previous) = inherited
+                    .iter()
+                    .find(|inherited| constraint_kind(ctx, inherited) == kind)
+                else {
+                    return true;
+                };
+                if let Some(kind) = kind {
+                    self.report_repeated(kind, local, previous, &typedef.ident.name, location);
+                }
+                false
+            });
+            if pending.is_empty() {
+                break;
+            }
+        }
+    }
+
+    fn report_repeated(
+        &self,
+        kind: ConstraintKind,
+        local: &Ann,
+        previous: &Ann,
+        typedef_name: &str,
+        location: &str,
+    ) {
+        let name = format!("@{}", kind.name());
+        let help = if location == "typedef" {
+            format!("remove {name} from one of the typedefs")
+        } else {
+            format!("remove {name} from either the {location} or the typedef")
+        };
+        let diag = self
+            .ctx
+            .diag_span(
+                Self::name(),
+                Self::category(),
+                format!("{name} is already defined on typedef `{typedef_name}`"),
+                Label::new(local.ident.span).message(format!("{name} on {location}")),
+            )
+            .label(
+                Label::new(previous.ident.span)
+                    .message(format!("{name} already defined on `{typedef_name}`")),
+            )
+            .help(help);
+        Self::report(self.ctx, diag);
+    }
+
+    fn check_annotations(&self, target: &'a (impl ConstraintTarget + ?Sized), location: &str) {
         let Some(ty) = target.ty() else {
             return;
         };
         self.check_targets(target, ty);
+        self.check_repeated(target, location);
 
         let declared = declared_constraints(&self.hir.context, target);
         self.check_type_bound(declared.min_length, ty);
@@ -192,23 +272,23 @@ impl<'a> Visitor<'a> for ValidationConstraint<'a> {
 
     fn visit_def(&mut self, def: &'a Def) {
         if matches!(def.kind, DefKind::Alias(_)) {
-            self.check_annotations(def);
+            self.check_annotations(def, "typedef");
         }
         visit::walk_def(self, def);
     }
 
     fn visit_member(&mut self, member: &'a Member) {
-        self.check_annotations(member);
+        self.check_annotations(member, "member");
         visit::walk_member(self, member);
     }
 
     fn visit_variant(&mut self, variant: &'a Variant) {
-        self.check_annotations(variant);
+        self.check_annotations(variant, "variant");
         visit::walk_variant(self, variant);
     }
 
     fn visit_ann_param(&mut self, param: &'a AnnParam) {
-        self.check_annotations(param);
+        self.check_annotations(param, "annotation member");
         visit::walk_ann_param(self, param);
     }
 }

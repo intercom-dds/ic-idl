@@ -138,8 +138,8 @@ impl<'a> Lint<'a> for RangeBound<'a> {
     }
 
     fn description() -> &'static str {
-        "Validates @range, @min, @max, @ext::exclusive_minimum, and @ext::exclusive_maximum \
-         annotation values"
+        "Validates targets and values of @range, @min, @max, @ext::exclusive_minimum, and \
+         @ext::exclusive_maximum annotations"
     }
 
     fn check_hir(ctx: &'a LintCtx<'_>, hir: &ResolvedGraph) {
@@ -515,10 +515,47 @@ impl<'a> RangeBound<'a> {
         Self::report(self.ctx, diag);
     }
 
+    fn is_numeric_target(&self, ty: &Ty) -> bool {
+        match self.hir.context.resolve_ty(ty).kind {
+            TyKind::Primitive(PrimitiveTy::Void | PrimitiveTy::Bool) => false,
+            TyKind::Primitive(_) | TyKind::Fixed => true,
+            TyKind::Adt(def_id) => {
+                matches!(self.hir.context.type_of(def_id).kind, DefKind::Enum(_))
+            }
+            _ => false,
+        }
+    }
+
+    fn check_target_type(&self, annotations: &[Ann], ty: &Ty) -> bool {
+        if self.is_numeric_target(ty) {
+            return true;
+        }
+        for annotation in annotations {
+            if let Some(kind) = constraint_kind(&self.hir.context, annotation)
+                && kind.is_numeric_bound()
+            {
+                let diag = self.ctx.diag_span(
+                    Self::name(),
+                    Self::category(),
+                    format!(
+                        "@{} applies only to numeric, character, and enum types",
+                        kind.name()
+                    ),
+                    Label::new(annotation.ident.span).message("target type is not numeric"),
+                );
+                Self::report(self.ctx, diag);
+            }
+        }
+        false
+    }
+
     fn check_annotations(&self, target: &'a (impl ConstraintTarget + ?Sized)) {
         let Some(ty) = target.ty() else {
             return;
         };
+        if !self.check_target_type(target.annotations(), ty) {
+            return;
+        }
         self.check_annotation_values(target.annotations(), ty);
         let interval = self.interval(target, ty);
         self.check_order(&interval);

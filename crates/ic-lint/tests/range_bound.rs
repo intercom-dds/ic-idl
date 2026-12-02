@@ -615,3 +615,45 @@ struct Foo {
     let output = test_lint_hir(source);
     assert!(output.is_empty(), "{output}");
 }
+
+#[test]
+fn numeric_bounds_on_non_numeric_types() {
+    let source = r"
+struct Inner { long x; };
+
+struct Foo {
+    @min(1) string a;
+    @ext::exclusive_maximum(1) sequence<long> b;
+    @range(min = 0, max = 1) boolean c;
+    @max(1) Inner d;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn numeric_bounds_on_numeric_types_are_accepted() {
+    let source = r"
+enum Color { RED, GREEN, BLUE };
+typedef long Counter;
+
+struct Foo {
+    @min(1) Color color;
+    @max('z') char letter;
+    @ext::exclusive_maximum(255) octet byte;
+    @min(1) fixed<5, 2> amount;
+    @ext::exclusive_minimum(0) double precise;
+    @max(10) Counter counter;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}
+
+#[test]
+fn numeric_bound_on_non_numeric_typedef() {
+    let source = r"
+@min(1) typedef string Name;
+";
+    assert_snapshot!(test_lint_hir(source));
+}

@@ -39,8 +39,8 @@ typedef Name ShortName;
 
 struct Foo {
     @ext::min_length(1) @ext::max_length(1) string single;
-    @ext::max_length(40) Name name;
-    @ext::min_length(24) ShortName short_name;
+    Name name;
+    ShortName short_name;
     @ext::pattern_python("^[A-Z]+$") @ext::pattern_xsd("[A-Z]+") wstring code;
     @ext::min_items(2) sequence<long, 16> readings;
     @ext::min_items(16) sequence<long, 16> full;
@@ -166,4 +166,57 @@ struct Foo {
         output.contains("@ext::min_length applies only to string types"),
         "{output}"
     );
+}
+
+#[test]
+fn max_length_repeated_on_member_and_typedef() {
+    let source = r"
+@ext::max_length(64) typedef string Name;
+
+struct Foo {
+    @ext::max_length(32) Name value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn pattern_dialect_repeated_across_nested_typedefs() {
+    let source = r#"
+@ext::pattern_python("^[a-z]+$") typedef string Lower;
+typedef Lower Word;
+@ext::pattern_python("^[a-z]{1,4}$") typedef Word ShortWord;
+"#;
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn repetition_is_reported_once_at_its_introduction() {
+    let source = r"
+@ext::min_items(1) typedef sequence<long> Base;
+@ext::min_items(2) typedef Base Middle;
+
+struct Foo {
+    Middle values;
+};
+";
+    let output = test_lint_hir(source);
+    assert_eq!(
+        output.matches("validation-constraint").count(),
+        1,
+        "{output}"
+    );
+}
+
+#[test]
+fn different_constraints_along_chain_are_accepted() {
+    let source = r#"
+@ext::pattern_ecma262("^[a-z]+$") @ext::max_length(64) typedef string Name;
+
+struct Foo {
+    @ext::pattern_python("^[a-z]+$") @ext::min_length(1) Name value;
+};
+"#;
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
 }

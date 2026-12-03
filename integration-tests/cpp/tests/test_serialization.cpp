@@ -592,6 +592,23 @@ TEST_CASE("map_union_type_info" * doctest::test_suite("serialization")) {
     CHECK(map->element_type == &ic_cts::TypeTraits<serialization_types::MapValue>::type_info);
 }
 
+TEST_CASE("xcdr2_nested_appendable_preserves_tail" * doctest::test_suite("serialization")) {
+    const serialization_types::NewOuter source{serialization_types::NewInner{17, 5678}, 1234};
+    const auto encoding = ic_cts::CDR_XCDR2 | ic_cts::CDR_LITTLE_ENDIAN;
+    ic_cts::Buffer buffer;
+    ic_cts::marshal_cdr(buffer, encoding, source);
+
+    const std::vector<uint8_t> expected = {
+        8, 0, 0, 0, 17, 0, 0, 0, 0x2e, 0x16, 0, 0, 0xd2, 4, 0, 0
+    };
+    REQUIRE(std::vector<uint8_t>(buffer.begin(), buffer.end()) == expected);
+
+    serialization_types::OldOuter decoded;
+    ic_cts::unmarshal_cdr(buffer, encoding, decoded);
+    CHECK(decoded.inner.known == 17);
+    CHECK(decoded.tail == 1234);
+}
+
 TEST_CASE("bounded_map_cdr_dheader" * doctest::test_suite("serialization")) {
     serialization_types::MyMap5 source;
     source.value[1] = "abc";

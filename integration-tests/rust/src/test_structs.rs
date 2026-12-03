@@ -25,6 +25,9 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+use intercom_cts::cdr2;
+
+use crate::serialization_types::{NewInner, NewOuter, OldOuter};
 use crate::struct_types;
 
 #[test]
@@ -74,6 +77,22 @@ fn nested_struct() {
     assert_eq!(rect.top_left.y, 0);
     assert_eq!(rect.bottom_right.x, 100);
     assert_eq!(rect.bottom_right.y, 100);
+}
+
+#[test]
+fn xcdr2_nested_appendable_preserves_tail() {
+    let value = NewOuter {
+        inner: NewInner {
+            known: 17,
+            added: 5678,
+        },
+        tail: 1234,
+    };
+    let bytes = cdr2::to_le_bytes(&value).unwrap();
+    let decoded: OldOuter = cdr2::from_le_bytes(&bytes).unwrap();
+
+    assert_eq!(decoded.inner.known, 17);
+    assert_eq!(decoded.tail, 1234);
 }
 
 #[test]

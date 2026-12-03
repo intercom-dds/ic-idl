@@ -588,6 +588,12 @@ impl<'de, E: Endian> StructDeserializer<'de> for Xcdr2StructDeserializer<'_, 'de
     }
 
     fn end(self) -> Result<Self::Ok, Self::Error> {
+        if let Some(end) = self.dheader_end
+            && self.reader.buf.pos() < end
+        {
+            self.reader.buf.set_pos(end)?;
+        }
+
         Ok(())
     }
 }

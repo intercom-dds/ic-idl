@@ -1055,9 +1055,13 @@ impl<'a, 'cb> PyGen<'a, 'cb> {
         };
 
         let mut out_types = vec![];
-        let ret_ty = self.py_type(w, &proto.ty);
-        if ret_ty != "None" {
-            out_types.push(ret_ty);
+        let ret_ty_is_null = if let TyKind::Primitive(prim) = proto.ty.kind {
+            prim == PrimitiveTy::Void
+        } else {
+            false
+        };
+        if !ret_ty_is_null {
+            out_types.push(self.py_type(w, &proto.ty));
         }
         out_types.extend(
             proto

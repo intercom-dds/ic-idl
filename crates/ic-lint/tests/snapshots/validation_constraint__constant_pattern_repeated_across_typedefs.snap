@@ -1,0 +1,15 @@
+---
+source: crates/ic-lint/tests/validation_constraint.rs
+expression: test_lint_hir(source)
+---
+⨯ validation-constraint: @ext::pattern_xsd is already defined on typedef `Word`
+  @ test.idl:5:2
+
+ 2 │ const string LOWERCASE = "[a-z]+";
+ 3 │ 
+ 4 │ @ext::pattern_xsd(LOWERCASE) typedef string Word;
+   │  ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ @ext::pattern_xsd already defined on `Word`
+ 5 │ @ext::pattern_xsd("[a-z]{3}") typedef Word Code;
+   │  ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ @ext::pattern_xsd on typedef
+
+  ? remove @ext::pattern_xsd from one of the typedefs

@@ -27,7 +27,7 @@
 
 use ic_hir::Context;
 use ic_hir::hir::{
-    Ann, AnnParam, Attribute, Def, DefFlags, DefKind, Disc, Member, Numeric, Variant,
+    Ann, AnnArg, AnnParam, Attribute, Def, DefFlags, DefKind, Disc, Member, Numeric, Variant,
 };
 
 pub trait MemberLike {
@@ -157,41 +157,6 @@ pub fn default_value<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Optio
     default_annotation(ctx, target)
         .and_then(|annotation| annotation.args.first())
         .map(|argument| &argument.value)
-}
-
-pub fn min_annotation<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Ann> {
-    builtin_annotation(ctx, target.annotations(), "min")
-}
-
-pub fn min_value<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Numeric> {
-    min_annotation(ctx, target)
-        .and_then(|annotation| annotation.args.first())
-        .map(|argument| &argument.value)
-}
-
-pub fn max_annotation<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Ann> {
-    builtin_annotation(ctx, target.annotations(), "max")
-}
-
-pub fn max_value<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Numeric> {
-    max_annotation(ctx, target)
-        .and_then(|annotation| annotation.args.first())
-        .map(|argument| &argument.value)
-}
-
-pub fn range_annotation<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Ann> {
-    builtin_annotation(ctx, target.annotations(), "range")
-}
-
-pub fn range_values<'a>(
-    ctx: &Context,
-    target: &'a impl DefaultTarget,
-) -> Option<(&'a Numeric, &'a Numeric)> {
-    let annotation = range_annotation(ctx, target)?;
-    Some((
-        &annotation.args.first()?.value,
-        &annotation.args.get(1)?.value,
-    ))
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -352,6 +317,35 @@ pub fn builtin_annotation<'a>(
     annotations
         .iter()
         .find(|annotation| is_builtin_annotation(ctx, annotation, name))
+}
+
+/// Finds an argument by parameter name, matching positional arguments against the parameter
+/// order of the annotation definition.
+#[must_use]
+pub fn annotation_argument<'a>(
+    ctx: &Context,
+    annotation: &'a Ann,
+    name: &str,
+) -> Option<&'a AnnArg> {
+    if let Some(argument) = annotation
+        .args
+        .iter()
+        .find(|argument| argument.ident.name == name)
+    {
+        return Some(argument);
+    }
+    let DefKind::Annotation(definition) = &ctx.base_def_of(annotation.def_id?).kind else {
+        return None;
+    };
+    let position = definition
+        .params
+        .iter()
+        .position(|param| param.ident.name == name)?;
+    annotation
+        .args
+        .iter()
+        .filter(|argument| argument.ident.name.is_empty())
+        .nth(position)
 }
 
 #[must_use]

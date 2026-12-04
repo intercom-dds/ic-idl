@@ -1,0 +1,12 @@
+---
+source: crates/ic-lint/tests/range_bound.rs
+assertion_line: 598
+expression: test_lint_hir(source)
+---
+⨯ range-bound: @ext::exclusive_maximum value must be an integer
+  @ test.idl:3:29
+
+ 2 │ @annotation Foo {
+ 3 │     @ext::exclusive_maximum("x") long value;
+   │                             ˆˆˆ must be an integer
+ 4 │ };

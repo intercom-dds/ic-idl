@@ -1,0 +1,31 @@
+---
+source: crates/ic-lint/tests/validation_constraint.rs
+expression: test_lint_hir(source)
+---
+⨯ validation-constraint: @ext::min_length value must be a non-negative integer
+  @ test.idl:5:22
+
+ 4 │ struct Foo {
+ 5 │     @ext::min_length(NEGATIVE) string a;
+   │                      ˆˆˆˆˆˆˆˆ must be a non-negative integer
+ 6 │     @ext::max_length(NEGATIVE) string b;
+ 7 │     @ext::min_items(NEGATIVE) sequence<long> c;
+
+⨯ validation-constraint: @ext::max_length value must be a non-negative integer
+  @ test.idl:6:22
+
+ 4 │ struct Foo {
+ 5 │     @ext::min_length(NEGATIVE) string a;
+ 6 │     @ext::max_length(NEGATIVE) string b;
+   │                      ˆˆˆˆˆˆˆˆ must be a non-negative integer
+ 7 │     @ext::min_items(NEGATIVE) sequence<long> c;
+ 8 │ };
+
+⨯ validation-constraint: @ext::min_items value must be a non-negative integer
+  @ test.idl:7:21
+
+ 5 │     @ext::min_length(NEGATIVE) string a;
+ 6 │     @ext::max_length(NEGATIVE) string b;
+ 7 │     @ext::min_items(NEGATIVE) sequence<long> c;
+   │                     ˆˆˆˆˆˆˆˆ must be a non-negative integer
+ 8 │ };

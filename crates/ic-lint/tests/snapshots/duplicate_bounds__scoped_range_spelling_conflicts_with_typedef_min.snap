@@ -1,0 +1,17 @@
+---
+source: crates/ic-lint/tests/duplicate_bounds.rs
+assertion_line: 429
+expression: test_lint_hir(source)
+---
+⨯ duplicate-bounds: @range conflicts with @min or @max on typedef `T`
+  @ test.idl:5:6
+
+ 2 │ @min(1) typedef long T;
+   │  ˆˆˆ conflicting annotation on `T`
+ 3 │ 
+ 4 │ struct S {
+ 5 │     @::range(min = 0, max = 5) T v;
+   │      ˆˆˆˆˆˆˆ @range on member
+ 6 │ };
+
+  ? use either @range or @min/@max, not both

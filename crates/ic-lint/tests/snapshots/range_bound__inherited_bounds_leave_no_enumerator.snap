@@ -1,0 +1,32 @@
+---
+source: crates/ic-lint/tests/range_bound.rs
+assertion_line: 685
+expression: test_lint_hir(source)
+---
+⨯ range-bound: bounds leave no valid enumerator of `E`
+  @ test.idl:4:2
+
+ 2 │ enum E { @value(0) A, @value(10) B };
+ 3 │ @ext::exclusive_minimum(A) typedef E High;
+ 4 │ @ext::exclusive_minimum(B) typedef E Empty;
+   │  ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ @ext::exclusive_minimum value 10
+ 5 │ 
+ 6 │ struct Foo {
+
+  ? `E` enumerator values are 0, 10
+
+⨯ range-bound: bounds leave no valid enumerator of `E`
+  @ test.idl:7:6
+
+ 2 │ enum E { @value(0) A, @value(10) B };
+ 3 │ @ext::exclusive_minimum(A) typedef E High;
+   │  ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ @ext::exclusive_minimum on typedef `High`
+ 4 │ @ext::exclusive_minimum(B) typedef E Empty;
+ 5 │ 
+ 6 │ struct Foo {
+ 7 │     @max(9) High value;
+   │      ˆˆˆ @max value 9
+ 8 │     @max(20) Empty unchanged;
+ 9 │ };
+
+  ? `E` enumerator values are 0, 10

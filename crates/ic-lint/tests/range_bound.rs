@@ -168,6 +168,33 @@ module MyModule {
 }
 
 #[test]
+fn malformed_exclusive_minimum() {
+    let source = r#"
+module MyModule {
+    struct MalformedExclusiveMin {
+        @ext::exclusive_minimum("not a number") long value;
+    };
+};
+"#;
+
+    assert_snapshot!(test_lint_hir(source));
+
+    let valid = r"
+module MyModule {
+    struct GoodExclusiveMin {
+        @ext::exclusive_minimum(5) long value;
+    };
+};
+";
+
+    let output = test_lint_hir(valid);
+    assert!(
+        output.is_empty(),
+        "Expected no diagnostics for valid exclusive_minimum, but got: {output}"
+    );
+}
+
+#[test]
 fn range_with_only_min() {
     let source = r"
 module MyModule {
@@ -423,4 +450,380 @@ module MyModule {
         output.is_empty(),
         "Expected no warnings for positive min, but got: {output}"
     );
+}
+
+#[test]
+fn exclusive_minimum_equal_to_max_is_empty() {
+    let source = r"
+struct Foo {
+    @ext::exclusive_minimum(5) @max(5) long value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn exclusive_maximum_equal_to_min_is_empty() {
+    let source = r"
+struct Foo {
+    @min(5) @ext::exclusive_maximum(5) long value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn adjacent_exclusive_integer_bounds_are_empty() {
+    let source = r"
+struct Foo {
+    @ext::exclusive_minimum(4) @ext::exclusive_maximum(5) long value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn exclusive_float_bounds_equal_are_empty() {
+    let source = r"
+struct Foo {
+    @ext::exclusive_minimum(0.5) @max(0.5) double value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn exclusive_minimum_at_type_maximum() {
+    let source = r"
+struct Foo {
+    @ext::exclusive_minimum(255) octet value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn exclusive_maximum_at_type_minimum() {
+    let source = r"
+struct Foo {
+    @ext::exclusive_maximum(0) octet unsigned_value;
+    @ext::exclusive_maximum(-2147483648) long signed_value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn member_bound_contradicts_typedef_bound() {
+    let source = r"
+@max(5) typedef long Small;
+
+struct Foo {
+    @ext::exclusive_minimum(10) Small value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn member_bound_contradicts_nested_typedef_bound() {
+    let source = r"
+@min(5) typedef long Small;
+typedef Small Smaller;
+
+struct Foo {
+    @ext::exclusive_maximum(5) Smaller value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn member_bound_with_typedef_range_reports_only_duplicate_bounds() {
+    let source = r"
+@range(min = 0, max = 5) typedef long Small;
+
+struct Foo {
+    @ext::exclusive_maximum(0) Small value;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.contains("duplicate-bounds"), "{output}");
+    assert!(!output.contains("range-bound"), "{output}");
+}
+
+#[test]
+fn inclusive_member_bound_contradicts_typedef_bound() {
+    let source = r"
+@max(5) typedef long Small;
+
+struct Foo {
+    @min(10) Small value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn contradictory_typedefs_report_once() {
+    let source = r"
+@max(5) typedef long Small;
+@min(10) typedef Small Broken;
+
+struct Foo {
+    Broken value;
+};
+";
+    let output = test_lint_hir(source);
+    assert_eq!(output.matches("range-bound").count(), 1, "{output}");
+}
+
+#[test]
+fn malformed_exclusive_minimum_on_valuetype_member() {
+    let source = r#"
+valuetype Foo {
+    @ext::exclusive_minimum("x") public long value;
+};
+"#;
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn malformed_exclusive_maximum_on_annotation_member() {
+    let source = r#"
+@annotation Foo {
+    @ext::exclusive_maximum("x") long value;
+};
+"#;
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn satisfiable_exclusive_bounds_are_accepted() {
+    let source = r"
+@max(10) typedef long Small;
+
+struct Foo {
+    @ext::exclusive_minimum(4) @max(5) long a;
+    @min(4) @ext::exclusive_maximum(5) long b;
+    @ext::exclusive_minimum(0.0) @max(0.5) double c;
+    @ext::exclusive_minimum(254) octet d;
+    @ext::exclusive_maximum(1) octet e;
+    @ext::exclusive_minimum(9) Small f;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}
+
+#[test]
+fn numeric_bounds_on_non_numeric_types() {
+    let source = r"
+struct Inner { long x; };
+
+struct Foo {
+    @min(1) string a;
+    @ext::exclusive_maximum(1) sequence<long> b;
+    @range(min = 0, max = 1) boolean c;
+    @max(1) Inner d;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn numeric_bounds_on_numeric_types_are_accepted() {
+    let source = r"
+enum Color { RED, GREEN, BLUE };
+typedef long Counter;
+
+struct Foo {
+    @min(1) Color color;
+    @max('z') char letter;
+    @ext::exclusive_maximum(255) octet byte;
+    @min(1) fixed<5, 2> amount;
+    @ext::exclusive_minimum(0) double precise;
+    @max(10) Counter counter;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}
+
+#[test]
+fn numeric_bound_on_non_numeric_typedef() {
+    let source = r"
+@min(1) typedef string Name;
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn exclusive_bound_leaves_no_enumerator() {
+    let source = r"
+enum E { A, B };
+
+struct Foo {
+    @ext::exclusive_minimum(1) E value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn inherited_bounds_leave_no_enumerator() {
+    let source = r"
+enum E { @value(0) A, @value(10) B };
+@ext::exclusive_minimum(A) typedef E High;
+@ext::exclusive_minimum(B) typedef E Empty;
+
+struct Foo {
+    @max(9) High value;
+    @max(20) Empty unchanged;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn enum_bounds_with_valid_enumerators_are_accepted() {
+    let source = r"
+enum E { A, B, C };
+
+struct Foo {
+    @ext::exclusive_minimum(A) @max(C) E a;
+    @min(1) @ext::exclusive_maximum(2) E b;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}
+
+#[test]
+fn adjacent_exclusive_double_bounds_are_empty() {
+    let source = r"
+struct Foo {
+    @ext::exclusive_minimum(1.0) @ext::exclusive_maximum(1.0000000000000002) double value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn adjacent_exclusive_float_bounds_use_single_precision() {
+    let source = r"
+struct Foo {
+    @ext::exclusive_minimum(1.0) @ext::exclusive_maximum(1.0000001) float narrow;
+    @ext::exclusive_minimum(1.0) @ext::exclusive_maximum(1.0000001) double wide;
+};
+";
+    let output = test_lint_hir(source);
+    assert_eq!(output.matches("range-bound").count(), 1, "{output}");
+    assert!(output.contains("float narrow"), "{output}");
+}
+
+#[test]
+fn fractional_bounds_on_integers_keep_admitted_values() {
+    let source = r"
+struct Good {
+    @ext::exclusive_minimum(-3.5) @ext::exclusive_maximum(3.5) long symmetric;
+    @min(2.5) @max(3.5) long single;
+    @ext::exclusive_minimum(2.5) @ext::exclusive_maximum(3.5) long exclusive_single;
+    @min(-3.5) @max(-2.5) long negative;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}
+
+#[test]
+fn fractional_bounds_on_integers_leave_no_values() {
+    let source = r"
+struct Bad {
+    @min(1.5) @max(1.2) long inclusive;
+    @ext::exclusive_minimum(0.5) @ext::exclusive_maximum(1) long exclusive;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn element_bounds_are_declared_on_element_typedef() {
+    let source = r"
+@range(min = 0, max = 10) typedef long Cell;
+typedef Cell Row[4];
+
+struct Good {
+    Cell cells[4];
+    Row row;
+    sequence<Cell> samples;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}
+
+#[test]
+fn numeric_bounds_on_arrays_and_sequences() {
+    let source = r"
+typedef long Row[4];
+
+struct Bad {
+    @range(min = 0, max = 10) long cells[4];
+    @min(0) Row row;
+    @max(100) sequence<short> samples;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn exclusive_bounds_adjacent_to_type_range() {
+    let source = r"
+struct Good {
+    @ext::exclusive_minimum(-1) unsigned long count;
+    @ext::exclusive_maximum(256) octet byte;
+    @ext::exclusive_minimum(-1) @ext::exclusive_maximum(256) octet full;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}
+
+#[test]
+fn exclusive_bounds_beyond_type_range() {
+    let source = r"
+struct Bad {
+    @ext::exclusive_minimum(-2) unsigned long count;
+    @ext::exclusive_maximum(257) octet byte;
+    @ext::exclusive_maximum(-1) octet below;
+    @ext::exclusive_minimum(256) octet above;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn fractional_bounds_on_fixed_are_accepted() {
+    let source = r"
+struct Good {
+    @ext::exclusive_minimum(1.25) fixed<5, 2> exclusive;
+    @min(1.25) @max(2.5) fixed<5, 2> inclusive;
+    @range(min = 0.5, max = 9.5) fixed<5, 2> ranged;
+    @min(1) @max(2) fixed<5, 2> whole;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}
+
+#[test]
+fn empty_bounds_on_fixed() {
+    let source = r"
+struct Bad {
+    @min(3.5) @max(1.5) fixed<5, 2> inverted;
+    @ext::exclusive_minimum(1.25) @max(1.25) fixed<5, 2> excluded;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
 }

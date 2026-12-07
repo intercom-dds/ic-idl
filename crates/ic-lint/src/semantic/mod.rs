@@ -56,6 +56,7 @@ pub mod recursive_type;
 pub mod redundant_inheritance;
 pub mod rpc_accessor;
 pub mod rpc_inheritance;
+pub mod rpc_service_type;
 pub mod rpc_supports;
 pub mod union_case_label_range;
 pub mod unreachable_union_cases;

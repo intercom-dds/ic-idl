@@ -45,7 +45,7 @@ const RESERVED: &[&str] = &[
     "with", "yield",
 
     // Builtins we use in type annotations
-    "int", "str", "bool", "float", "list", "dict",
+    "int", "str", "bool", "float", "list", "dict", "tuple",
 ];
 
 const PYTHON_CONVENTION: Convention = Convention {

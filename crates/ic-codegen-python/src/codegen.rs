@@ -1041,8 +1041,6 @@ impl<'a, 'cb> PyGen<'a, 'cb> {
     }
 
     fn emit_prototype(&self, w: &mut PyWriter, proto: &ProtoTy) {
-        let ret_ty = self.py_type(w, &proto.ty);
-
         let params: Vec<_> = proto
             .params
             .iter()
@@ -1056,8 +1054,30 @@ impl<'a, 'cb> PyGen<'a, 'cb> {
             format!("self, {}", params.join(", "))
         };
 
+        let mut out_types = vec![];
+        let ret_ty_is_null = if let TyKind::Primitive(prim) = proto.ty.kind {
+            prim == PrimitiveTy::Void
+        } else {
+            false
+        };
+        if !ret_ty_is_null {
+            out_types.push(self.py_type(w, &proto.ty));
+        }
+        out_types.extend(
+            proto
+                .params
+                .iter()
+                .filter(|p| p.kind == ParamKind::Out || p.kind == ParamKind::InOut)
+                .map(|p| self.py_type(w, &p.ty)),
+        );
+        let ret_str = match out_types.as_slice() {
+            [] => "None",
+            [out_ty] => out_ty,
+            _ => &format!("tuple[{}]", out_types.join(", ")),
+        };
+
         py!(w, "@_abc_.abstractmethod\n");
-        py!(w, "def ", proto.ident.name, "(", params_str, ") -> ", ret_ty, ":\n");
+        py!(w, "def ", proto.ident.name, "(", params_str, ") -> ", ret_str, ":\n");
         w.indent();
         if !self.emit_docstring(w, &proto.annotations) {
             py!(w, "...\n");

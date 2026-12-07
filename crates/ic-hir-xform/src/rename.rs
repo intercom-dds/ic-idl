@@ -369,19 +369,28 @@ pub fn transform(mut hir: ResolvedGraph, target: &Target) -> ResolvedGraph {
 }
 
 fn process_module_contents(hir: &mut ResolvedGraph, target: &Target) {
-    let container_ids: Vec<_> = hir
-        .context
-        .definitions
-        .iter()
-        .filter_map(|(id, def)| match &def.kind {
-            DefKind::Module(m) => Some((id, m.definitions.clone())),
-            DefKind::Interface(i) => Some((id, i.definitions.clone())),
-            DefKind::Valuetype(v) => Some((id, v.definitions.clone())),
-            _ => None,
-        })
-        .collect();
+    let mut namespaces = vec![];
+    let mut reopened = HashMap::new();
 
-    for (_, child_ids) in container_ids {
+    for (id, def) in &hir.context.definitions {
+        match &def.kind {
+            DefKind::Module(m) => {
+                let index = *reopened
+                    .entry(hir.context.qualified_name(id))
+                    .or_insert_with(|| {
+                        namespaces.push(vec![]);
+                        namespaces.len() - 1
+                    });
+
+                namespaces[index].extend(&m.definitions);
+            }
+            DefKind::Interface(i) => namespaces.push(i.definitions.clone()),
+            DefKind::Valuetype(v) => namespaces.push(v.definitions.clone()),
+            _ => {}
+        }
+    }
+
+    for child_ids in namespaces {
         if !child_ids.is_empty() {
             rename_breadth(hir, &child_ids, target);
         }

@@ -576,6 +576,7 @@ define_lints! {
         semantic::redundant_inheritance::RedundantInheritance,
         semantic::rpc_accessor::RpcAccessor,
         semantic::rpc_inheritance::RpcInheritance,
+        semantic::rpc_service_type::RpcServiceType,
         semantic::rpc_supports::RpcSupports,
         semantic::union_case_label_range::UnionCaseLabelRange,
         semantic::unreachable_union_cases::UnreachableUnionCases,

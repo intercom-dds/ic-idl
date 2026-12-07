@@ -1,0 +1,12 @@
+---
+source: crates/ic-lint/tests/rpc_service_type.rs
+expression: test_lint_hir(source)
+---
+⨯ rpc-service-type: `@DDSService` interface `First` is used as a type
+  @ test.idl:7:5
+
+ 5 │ @DDSService
+ 6 │ interface Second {
+ 7 │     First get();
+   │     ˆˆˆˆˆ used here
+ 8 │ };

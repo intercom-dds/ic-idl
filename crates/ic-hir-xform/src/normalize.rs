@@ -27,8 +27,12 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ic_hir::ResolvedGraph;
-use ic_hir::hir::{DefId, DefKind, TyKind};
+use ic_hir::hir::{
+    Ann, Attribute, BitsetTy, Def, DefId, DefKind, InterfaceTy, Numeric, ProtoTy, StructTy, Ty,
+    TyKind, ValueTy,
+};
+use ic_hir::visit::{self, Visitor};
+use ic_hir::{Context, ResolvedGraph};
 
 /// Validates that the HIR is consistent and that all relationships are
 /// correct. This is meant as a last-effort check to catch bad transformations.
@@ -47,6 +51,7 @@ pub fn normalize(hir: &ResolvedGraph) {
 
 fn validate_hir(hir: &ResolvedGraph) -> Result<(), Vec<String>> {
     let mut errors = vec![];
+    validate_references(hir, &mut errors);
     validate_parent_relationships(hir, &mut errors);
     validate_definition_lists(hir, &mut errors);
     validate_scope_relationships(hir, &mut errors);
@@ -161,5 +166,144 @@ fn validate_scope_relationships(hir: &ResolvedGraph, errors: &mut Vec<String>) {
                 ));
             }
         }
+    }
+}
+
+struct References<'a> {
+    context: &'a Context,
+    owner: Option<DefId>,
+    reachable: HashSet<DefId>,
+    references: Vec<(Option<DefId>, DefId)>,
+}
+
+impl References<'_> {
+    fn refer(&mut self, target: DefId) {
+        self.references.push((self.owner, target));
+    }
+}
+
+impl<'a> Visitor<'a> for References<'a> {
+    fn context(&self) -> &'a Context {
+        self.context
+    }
+
+    fn visit_def(&mut self, def: &'a Def) {
+        self.reachable.insert(def.id);
+
+        let owner = self.owner.replace(def.id);
+        visit::walk_def(self, def);
+        self.owner = owner;
+    }
+
+    fn visit_struct(&mut self, _def: &'a Def, data: &'a StructTy) {
+        if let Some(parent) = &data.parent {
+            self.refer(parent.def_id);
+        }
+
+        visit::walk_struct(self, data);
+    }
+
+    fn visit_bitset(&mut self, _def: &'a Def, data: &'a BitsetTy) {
+        if let Some(parent) = &data.parent {
+            self.refer(parent.def_id);
+        }
+
+        visit::walk_bitset(self, data);
+    }
+
+    fn visit_interface(&mut self, def: &'a Def, data: &'a InterfaceTy) {
+        for parent in &data.parents {
+            self.refer(parent.def_id);
+        }
+
+        visit::walk_interface(self, def, data);
+    }
+
+    fn visit_valuetype(&mut self, def: &'a Def, data: &'a ValueTy) {
+        for base in data.parent.iter().chain(&data.supports) {
+            self.refer(base.def_id);
+        }
+
+        visit::walk_valuetype(self, def, data);
+    }
+
+    fn visit_proto(&mut self, proto: &'a ProtoTy) {
+        for raise in &proto.raises {
+            self.refer(raise.def_id);
+        }
+
+        visit::walk_proto(self, proto);
+    }
+
+    fn visit_attribute(&mut self, attr: &'a Attribute) {
+        for raise in attr.getraises.iter().chain(&attr.setraises) {
+            self.refer(raise.def_id);
+        }
+
+        visit::walk_attribute(self, attr);
+    }
+
+    fn visit_annotation(&mut self, ann: &'a Ann) {
+        if let Some(id) = ann.def_id {
+            self.refer(id);
+        }
+
+        for ty in ann.args.iter().filter_map(|arg| arg.ty.as_ref()) {
+            self.visit_ty(ty);
+        }
+
+        visit::walk_annotation(self, ann);
+    }
+
+    fn visit_ty(&mut self, ty: &'a Ty) {
+        if let TyKind::Adt(id) = ty.kind {
+            self.refer(id);
+        }
+
+        visit::walk_ty(self, ty);
+    }
+
+    fn visit_numeric(&mut self, num: &'a Numeric) {
+        match num {
+            Numeric::Const(id) => self.refer(*id),
+            Numeric::Struct { ty, .. } | Numeric::Union { ty, .. } => self.refer(*ty),
+            Numeric::Array { ty, .. } | Numeric::Sequence { ty, .. } => self.visit_ty(ty),
+            Numeric::Map { key, value, .. } => {
+                self.visit_ty(key);
+                self.visit_ty(value);
+            }
+            _ => {}
+        }
+
+        visit::walk_numeric(self, num);
+    }
+}
+
+fn validate_references(hir: &ResolvedGraph, errors: &mut Vec<String>) {
+    let ctx = &hir.context;
+    let mut visitor = References {
+        context: ctx,
+        owner: None,
+        reachable: HashSet::new(),
+        references: vec![],
+    };
+
+    for &id in hir.order.iter().chain(&hir.builtin_order) {
+        visitor.visit_def(ctx.type_of(id));
+    }
+
+    let mut reported = HashSet::new();
+    for reference in visitor.references {
+        let (owner, target) = reference;
+        if visitor.reachable.contains(&target) || !reported.insert(reference) {
+            continue;
+        }
+
+        let owner = owner.map_or("<root>", |owner| ctx.type_of(owner).ident.name.as_str());
+        errors.push(format!(
+            "'{}' refers to '{}' which is not part of the tree",
+            owner,
+            ctx.type_of(target).ident.name
+        ));
     }
 }

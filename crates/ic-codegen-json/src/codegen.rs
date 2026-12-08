@@ -35,7 +35,7 @@ use ic_hir::hir::{
     ValueTy, Variant,
 };
 use ic_hir_analysis::annotation::{
-    Extensibility, extensibility, is_default_literal, is_extensibility_annotation,
+    Extensibility, doc, extensibility, is_default_literal, is_extensibility_annotation,
 };
 use ic_vfs::{FileId, SourceMap};
 use intercom_cts::json::{self, Value};
@@ -498,31 +498,40 @@ impl<'a> JsonGen<'a> {
         &self,
         annotations: impl IntoIterator<Item = &'b Ann>,
     ) -> BTreeMap<String, Value> {
-        annotations
-            .into_iter()
-            .map(|ann| {
-                let scoped_name = if let Some(def_id) = ann.def_id {
-                    self.make_scoped_name(def_id)
-                } else {
-                    ann.ident.name.clone()
-                };
+        let mut out = BTreeMap::new();
 
-                let value = if ann.args.is_empty() {
-                    Value::Object(BTreeMap::new())
-                } else if ann.args.len() == 1 {
-                    self.format_ann_value(&ann.args[0])
-                } else {
-                    let args = ann
-                        .args
-                        .iter()
-                        .map(|arg| (arg.ident.name.clone(), self.format_ann_value(arg)))
-                        .collect();
-                    Value::Object(args)
-                };
+        for ann in annotations {
+            let scoped_name = if let Some(def_id) = ann.def_id {
+                self.make_scoped_name(def_id)
+            } else {
+                ann.ident.name.clone()
+            };
 
-                (scoped_name, value)
-            })
-            .collect()
+            let value = if ann.args.is_empty() {
+                Value::Object(BTreeMap::new())
+            } else if ann.args.len() == 1 {
+                self.format_ann_value(&ann.args[0])
+            } else {
+                let args = ann
+                    .args
+                    .iter()
+                    .map(|arg| (arg.ident.name.clone(), self.format_ann_value(arg)))
+                    .collect();
+                Value::Object(args)
+            };
+
+            if let Some(text) = doc(&self.hir.context, ann)
+                && let Some(Value::String(existing)) = out.get_mut(&scoped_name)
+            {
+                existing.push('\n');
+                existing.push_str(&text);
+                continue;
+            }
+
+            out.insert(scoped_name, value);
+        }
+
+        out
     }
 
     fn format_ann_value(&self, arg: &AnnArg) -> Value {

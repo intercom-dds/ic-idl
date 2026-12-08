@@ -65,7 +65,7 @@ module ext {
     unsigned long value;
 };
 
-@ext::annotation_target(MODULE_DEF | STRUCT_DEF | UNION_DEF)
+@ext::annotation_target(MODULE_DEF | STRUCT_DEF | UNION_DEF | INTERFACE_DEF)
 @annotation autoid {
     enum AutoidKind {
         SEQUENTIAL,

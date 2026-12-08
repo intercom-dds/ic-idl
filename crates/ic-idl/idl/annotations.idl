@@ -92,7 +92,7 @@ module ext {
 @ext::annotation_target(STRUCT_DEF | EXCEPTION_DEF)
 @annotation empty {};
 
-@ext::annotation_target(STRUCT_DEF | UNION_DEF | ENUM_DEF)
+@ext::annotation_target(STRUCT_DEF | UNION_DEF | ENUM_DEF | PROTOTYPE)
 @annotation extensibility {
     enum ExtensibilityKind {
          FINAL,
@@ -102,13 +102,13 @@ module ext {
     ExtensibilityKind value;
 };
 
-@ext::annotation_target(STRUCT_DEF | UNION_DEF | ENUM_DEF)
+@ext::annotation_target(STRUCT_DEF | UNION_DEF | ENUM_DEF | PROTOTYPE)
 @annotation final {};
 
-@ext::annotation_target(STRUCT_DEF | UNION_DEF | ENUM_DEF)
+@ext::annotation_target(STRUCT_DEF | UNION_DEF | ENUM_DEF | PROTOTYPE)
 @annotation mutable {};
 
-@ext::annotation_target(STRUCT_DEF | UNION_DEF | ENUM_DEF)
+@ext::annotation_target(STRUCT_DEF | UNION_DEF | ENUM_DEF | PROTOTYPE)
 @annotation appendable {};
 
 @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)

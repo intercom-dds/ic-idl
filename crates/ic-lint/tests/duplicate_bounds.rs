@@ -213,3 +213,42 @@ union Foo switch (long) {
 ";
     assert_snapshot!(test_lint_hir(source));
 }
+
+#[test]
+fn duplicate_default_and_unit_through_typedefs() {
+    let source = r#"
+@default(1) @unit("m") typedef long Distance;
+typedef Distance Indirect;
+@default(1) @unit("cm") typedef Indirect Redeclared;
+
+struct Foo {
+    @default(2) @unit("m") Indirect value;
+};
+
+union Bar switch (long) {
+    case 0: @default(2) @unit("cm") Indirect value;
+};
+
+@annotation Measure {
+    @default(2) @unit("cm") Indirect value;
+};
+"#;
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn valid_default_and_unit_through_typedefs() {
+    let source = r#"
+@default(1) typedef long Base;
+@unit("m") typedef Base Distance;
+typedef Distance Indirect;
+
+struct Foo {
+    Indirect value;
+    @unit("s") Base duration;
+    @default(2) long count;
+};
+"#;
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}

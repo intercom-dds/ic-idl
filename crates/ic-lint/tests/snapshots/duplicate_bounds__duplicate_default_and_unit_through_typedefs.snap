@@ -1,0 +1,113 @@
+---
+source: crates/ic-lint/tests/duplicate_bounds.rs
+expression: test_lint_hir(source)
+---
+⨯ duplicate-bounds: @default is already defined on typedef `Distance`
+  @ test.idl:4:2
+
+ 2 │ @default(1) @unit("m") typedef long Distance;
+   │  ˆˆˆˆˆˆˆ @default already defined on `Distance`
+ 3 │ typedef Distance Indirect;
+ 4 │ @default(1) @unit("cm") typedef Indirect Redeclared;
+   │  ˆˆˆˆˆˆˆ @default on typedef
+ 5 │ 
+ 6 │ struct Foo {
+
+  ? remove @default from one of the typedefs
+
+⨯ duplicate-bounds: @unit is already defined on typedef `Distance`
+  @ test.idl:4:14
+
+ 2 │ @default(1) @unit("m") typedef long Distance;
+   │              ˆˆˆˆ @unit already defined on `Distance`
+ 3 │ typedef Distance Indirect;
+ 4 │ @default(1) @unit("cm") typedef Indirect Redeclared;
+   │              ˆˆˆˆ @unit on typedef
+ 5 │ 
+ 6 │ struct Foo {
+
+  ? remove @unit from one of the typedefs
+
+⨯ duplicate-bounds: @default is already defined on typedef `Distance`
+  @ test.idl:7:6
+
+ 6 │ struct Foo {
+ 7 │     @default(2) @unit("m") Indirect value;
+   │      ˆˆˆˆˆˆˆ @default on member
+ 8 │ };
+ 2 │ @default(1) @unit("m") typedef long Distance;
+   │  ˆˆˆˆˆˆˆ @default already defined on `Distance`
+ 3 │ typedef Distance Indirect;
+ 4 │ @default(1) @unit("cm") typedef Indirect Redeclared;
+
+  ? remove @default from either the member or the typedef
+
+⨯ duplicate-bounds: @unit is already defined on typedef `Distance`
+  @ test.idl:7:18
+
+ 6 │ struct Foo {
+ 7 │     @default(2) @unit("m") Indirect value;
+   │                  ˆˆˆˆ @unit on member
+ 8 │ };
+ 2 │ @default(1) @unit("m") typedef long Distance;
+   │              ˆˆˆˆ @unit already defined on `Distance`
+ 3 │ typedef Distance Indirect;
+ 4 │ @default(1) @unit("cm") typedef Indirect Redeclared;
+
+  ? remove @unit from either the member or the typedef
+
+⨯ duplicate-bounds: @default is already defined on typedef `Distance`
+  @ test.idl:11:14
+
+ 10 │ union Bar switch (long) {
+ 11 │     case 0: @default(2) @unit("cm") Indirect value;
+    │              ˆˆˆˆˆˆˆ @default on variant
+ 12 │ };
+  2 │ @default(1) @unit("m") typedef long Distance;
+    │  ˆˆˆˆˆˆˆ @default already defined on `Distance`
+  3 │ typedef Distance Indirect;
+  4 │ @default(1) @unit("cm") typedef Indirect Redeclared;
+
+  ? remove @default from either the variant or the typedef
+
+⨯ duplicate-bounds: @unit is already defined on typedef `Distance`
+  @ test.idl:11:26
+
+ 10 │ union Bar switch (long) {
+ 11 │     case 0: @default(2) @unit("cm") Indirect value;
+    │                          ˆˆˆˆ @unit on variant
+ 12 │ };
+  2 │ @default(1) @unit("m") typedef long Distance;
+    │              ˆˆˆˆ @unit already defined on `Distance`
+  3 │ typedef Distance Indirect;
+  4 │ @default(1) @unit("cm") typedef Indirect Redeclared;
+
+  ? remove @unit from either the variant or the typedef
+
+⨯ duplicate-bounds: @default is already defined on typedef `Distance`
+  @ test.idl:15:6
+
+ 14 │ @annotation Measure {
+ 15 │     @default(2) @unit("cm") Indirect value;
+    │      ˆˆˆˆˆˆˆ @default on annotation member
+ 16 │ };
+  2 │ @default(1) @unit("m") typedef long Distance;
+    │  ˆˆˆˆˆˆˆ @default already defined on `Distance`
+  3 │ typedef Distance Indirect;
+  4 │ @default(1) @unit("cm") typedef Indirect Redeclared;
+
+  ? remove @default from either the annotation member or the typedef
+
+⨯ duplicate-bounds: @unit is already defined on typedef `Distance`
+  @ test.idl:15:18
+
+ 14 │ @annotation Measure {
+ 15 │     @default(2) @unit("cm") Indirect value;
+    │                  ˆˆˆˆ @unit on annotation member
+ 16 │ };
+  2 │ @default(1) @unit("m") typedef long Distance;
+    │              ˆˆˆˆ @unit already defined on `Distance`
+  3 │ typedef Distance Indirect;
+  4 │ @default(1) @unit("cm") typedef Indirect Redeclared;
+
+  ? remove @unit from either the annotation member or the typedef

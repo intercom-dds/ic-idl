@@ -27,7 +27,7 @@
 
 use ic_diagnostic::{Label, error_span};
 use ic_hir::ResolvedGraph;
-use ic_hir::hir::{Ann, DefKind, Member, TyKind, Variant};
+use ic_hir::hir::{Ann, AnnParam, DefKind, Member, TyKind, Variant};
 use ic_hir::visit::Visitor;
 use ic_hir_analysis::annotation::builtin_annotation;
 
@@ -48,7 +48,7 @@ impl<'a> Lint<'a> for DuplicateBounds<'a> {
     }
 
     fn description() -> &'static str {
-        "detects duplicate @min, @max, or @range annotations across typedef chains"
+        "detects duplicate @min, @max, @range, @default, or @unit annotations across typedef chains"
     }
 
     fn check_hir(ctx: &'a LintCtx<'_>, hir: &ResolvedGraph) {
@@ -58,15 +58,21 @@ impl<'a> Lint<'a> for DuplicateBounds<'a> {
 }
 
 #[derive(Default)]
-struct BoundAnnotations<'a> {
+struct InheritedAnnotations<'a> {
     min: Option<&'a Ann>,
     max: Option<&'a Ann>,
     range: Option<&'a Ann>,
+    default: Option<&'a Ann>,
+    unit: Option<&'a Ann>,
 }
 
-impl<'a> BoundAnnotations<'a> {
+impl<'a> InheritedAnnotations<'a> {
     fn has_any(&self) -> bool {
-        self.min.is_some() || self.max.is_some() || self.range.is_some()
+        self.min.is_some()
+            || self.max.is_some()
+            || self.range.is_some()
+            || self.default.is_some()
+            || self.unit.is_some()
     }
 
     fn collect(ctx: &ic_hir::Context, annotations: &'a [Ann]) -> Self {
@@ -74,13 +80,15 @@ impl<'a> BoundAnnotations<'a> {
             min: builtin_annotation(ctx, annotations, "min"),
             max: builtin_annotation(ctx, annotations, "max"),
             range: builtin_annotation(ctx, annotations, "range"),
+            default: builtin_annotation(ctx, annotations, "default"),
+            unit: builtin_annotation(ctx, annotations, "unit"),
         }
     }
 }
 
 impl DuplicateBounds<'_> {
-    fn check_bounds(&self, annotations: &[Ann], ty: &ic_hir::hir::Ty, location: &str) {
-        let local = BoundAnnotations::collect(&self.hir.context, annotations);
+    fn check_annotations(&self, annotations: &[Ann], ty: &ic_hir::hir::Ty, location: &str) {
+        let local = InheritedAnnotations::collect(&self.hir.context, annotations);
 
         if local.range.is_some() && (local.min.is_some() || local.max.is_some()) {
             self.report_range_with_min_max(&local);
@@ -99,7 +107,7 @@ impl DuplicateBounds<'_> {
     fn check_typedef_chain(
         &self,
         mut def_id: ic_hir::hir::DefId,
-        local: &BoundAnnotations<'_>,
+        local: &InheritedAnnotations<'_>,
         location: &str,
     ) {
         loop {
@@ -109,10 +117,10 @@ impl DuplicateBounds<'_> {
                 break;
             };
 
-            let typedef_bounds = BoundAnnotations::collect(&self.hir.context, &def.annotations);
+            let typedef = InheritedAnnotations::collect(&self.hir.context, &def.annotations);
 
             if let Some(local_ann) = local.min {
-                if let Some(typedef_ann) = typedef_bounds.min {
+                if let Some(typedef_ann) = typedef.min {
                     self.report_duplicate(
                         "@min",
                         local_ann,
@@ -121,7 +129,7 @@ impl DuplicateBounds<'_> {
                         location,
                     );
                 }
-                if let Some(typedef_ann) = typedef_bounds.range {
+                if let Some(typedef_ann) = typedef.range {
                     self.report_conflict_with_range(
                         "@min",
                         local_ann,
@@ -133,7 +141,7 @@ impl DuplicateBounds<'_> {
             }
 
             if let Some(local_ann) = local.max {
-                if let Some(typedef_ann) = typedef_bounds.max {
+                if let Some(typedef_ann) = typedef.max {
                     self.report_duplicate(
                         "@max",
                         local_ann,
@@ -142,7 +150,7 @@ impl DuplicateBounds<'_> {
                         location,
                     );
                 }
-                if let Some(typedef_ann) = typedef_bounds.range {
+                if let Some(typedef_ann) = typedef.range {
                     self.report_conflict_with_range(
                         "@max",
                         local_ann,
@@ -154,7 +162,7 @@ impl DuplicateBounds<'_> {
             }
 
             if let Some(local_ann) = local.range {
-                if let Some(typedef_ann) = typedef_bounds.range {
+                if let Some(typedef_ann) = typedef.range {
                     self.report_duplicate(
                         "@range",
                         local_ann,
@@ -163,7 +171,7 @@ impl DuplicateBounds<'_> {
                         location,
                     );
                 }
-                if let Some(typedef_ann) = typedef_bounds.min {
+                if let Some(typedef_ann) = typedef.min {
                     self.report_conflict_with_range(
                         "@range",
                         local_ann,
@@ -172,7 +180,7 @@ impl DuplicateBounds<'_> {
                         location,
                     );
                 }
-                if let Some(typedef_ann) = typedef_bounds.max {
+                if let Some(typedef_ann) = typedef.max {
                     self.report_conflict_with_range(
                         "@range",
                         local_ann,
@@ -180,6 +188,15 @@ impl DuplicateBounds<'_> {
                         &def.ident.name,
                         location,
                     );
+                }
+            }
+
+            for (name, local_ann, typedef_ann) in [
+                ("@default", local.default, typedef.default),
+                ("@unit", local.unit, typedef.unit),
+            ] {
+                if let (Some(local_ann), Some(typedef_ann)) = (local_ann, typedef_ann) {
+                    self.report_duplicate(name, local_ann, typedef_ann, &def.ident.name, location);
                 }
             }
 
@@ -190,7 +207,7 @@ impl DuplicateBounds<'_> {
         }
     }
 
-    fn report_range_with_min_max(&self, bounds: &BoundAnnotations<'_>) {
+    fn report_range_with_min_max(&self, bounds: &InheritedAnnotations<'_>) {
         let range_ann = bounds.range.unwrap();
         let other_ann = bounds.min.or(bounds.max).unwrap();
         let other_name = if bounds.min.is_some() { "@min" } else { "@max" };
@@ -271,16 +288,20 @@ impl<'a> Visitor<'a> for DuplicateBounds<'a> {
     }
 
     fn visit_member(&mut self, member: &'a Member) {
-        self.check_bounds(&member.annotations, &member.ty, "member");
+        self.check_annotations(&member.annotations, &member.ty, "member");
     }
 
     fn visit_variant(&mut self, variant: &'a Variant) {
-        self.check_bounds(&variant.annotations, &variant.ty, "variant");
+        self.check_annotations(&variant.annotations, &variant.ty, "variant");
+    }
+
+    fn visit_ann_param(&mut self, param: &'a AnnParam) {
+        self.check_annotations(&param.annotations, &param.ty, "annotation member");
     }
 
     fn visit_def(&mut self, def: &'a ic_hir::hir::Def) {
         if let DefKind::Alias(alias) = &def.kind {
-            self.check_bounds(&def.annotations, &alias.ty, "typedef");
+            self.check_annotations(&def.annotations, &alias.ty, "typedef");
         }
         ic_hir::visit::walk_def(self, def);
     }

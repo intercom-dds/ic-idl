@@ -31,7 +31,6 @@ pub mod bit_bound;
 pub mod bounds_check;
 pub mod conflicting_annotations;
 pub mod default_type_mismatch;
-pub mod derived_struct_key;
 pub mod duplicate_annotations;
 pub mod duplicate_bounds;
 pub mod duplicate_case_labels;

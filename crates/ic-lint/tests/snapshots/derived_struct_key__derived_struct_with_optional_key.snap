@@ -6,21 +6,10 @@ expression: test_lint_hir(source)
   @ test.idl:7:27
 
  6 │ struct Derived : Base {
- 7 │     @optional @key string code;  // Multiple issues: @key in derived struct
+ 7 │     @optional @key string code;
    │      ˆˆˆˆˆˆˆˆ  ˆˆˆ        ˆˆˆˆ conflicting annotations on struct member
    │      │         └─ @key annotation here
    │      └─ @optional annotation here
  8 │ };
 
   ? remove either @optional or @key
-
-⨯ derived-struct-key: derived struct 'Derived' cannot define @key fields
-  @ test.idl:7:16
-
- 6 │ struct Derived : Base {
- 7 │     @optional @key string code;  // Multiple issues: @key in derived struct
-   │                ˆˆˆ @key not allowed in derived struct
- 8 │ };
-
-  ? move @key fields to the base struct or remove inheritance
-  * only base structs can define @key fields

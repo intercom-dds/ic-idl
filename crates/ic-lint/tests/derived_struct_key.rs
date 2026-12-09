@@ -39,12 +39,12 @@ struct Base {
 };
 
 struct Derived : Base {
-    @key string code;  // Error: derived struct cannot have @key
+    @key string code;
     long value;
 };
 ";
 
-    assert_snapshot!(test_lint_hir(source));
+    assert_eq!(test_lint_hir(source), "");
 }
 
 #[test]
@@ -97,7 +97,7 @@ struct SecondDerived : Base {
 };
 ";
 
-    assert_snapshot!(test_lint_hir(source));
+    assert_eq!(test_lint_hir(source), "");
 }
 
 #[test]
@@ -112,11 +112,11 @@ struct Parent : GrandParent {
 };
 
 struct Child : Parent {
-    @key string child_key;  // Error: still a derived struct
+    @key string child_key;
 };
 ";
 
-    assert_snapshot!(test_lint_hir(source));
+    assert_eq!(test_lint_hir(source), "");
 }
 
 #[test]
@@ -127,7 +127,7 @@ struct Base {
 };
 
 struct Derived : Base {
-    @optional @key string code;  // Multiple issues: @key in derived struct
+    @optional @key string code;
 };
 ";
 
@@ -138,7 +138,7 @@ struct Derived : Base {
 fn test_multiple_inheritance_chain() {
     let source = r"
 struct A {
-    @key long a_id;
+    long a_id;
 };
 
 struct B : A {
@@ -146,15 +146,15 @@ struct B : A {
 };
 
 struct C : B {
-    @key string c_key;  // Error
+    @key string c_key;
 };
 
 struct D : C {
-    @key long d_key;    // Error
+    @key long d_key;
 };
 ";
 
-    assert_snapshot!(test_lint_hir(source));
+    assert_eq!(test_lint_hir(source), "");
 }
 
 #[test]

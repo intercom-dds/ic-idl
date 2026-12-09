@@ -553,7 +553,6 @@ define_lints! {
         semantic::bounds_check::BoundsCheck,
         semantic::conflicting_annotations::ConflictingAnnotations,
         semantic::default_type_mismatch::DefaultTypeMismatch,
-        semantic::derived_struct_key::DerivedStructKey,
         semantic::duplicate_annotations::DuplicateAnnotations,
         semantic::duplicate_bounds::DuplicateBounds,
         semantic::duplicate_case_labels::DuplicateCaseLabels,

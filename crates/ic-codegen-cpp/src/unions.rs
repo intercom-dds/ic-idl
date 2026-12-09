@@ -368,6 +368,7 @@ impl CppGen<'_> {
                     DefKind::Struct(_)
                     | DefKind::Valuetype(_)
                     | DefKind::Union(_)
+                    | DefKind::Except(_)
                     | DefKind::Alias(_) => {
                         let type_name = self.cpp_type(ty, relative_def);
                         format!("{type_name}{{}}")

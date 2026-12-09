@@ -310,21 +310,17 @@ module IdlTypes
    const long foo_min=-7;
 
    @Range(min=foo_min, max=13)
-   @Default(value=11)
    typedef long foo;
 
    @Range(min=-1.0, max=6.2831853070)
-   @Default(value=3.1415926535)
    typedef float bar;
 
    @Min(value=0.0)
    @Max(3.1415926535)
-   @Default(value=3.1415926535/2.0)
    typedef double baz;
 
 
    @Range(min='a', max='z')
-   @Default(value='o')
    typedef char lower_case;
 
    enum quux
@@ -332,7 +328,6 @@ module IdlTypes
 
 
    const string wubble = "wubble?";
-   @Default(value=wubble)
    typedef string quuz;
    const quuz wibble = "wibble?";
 

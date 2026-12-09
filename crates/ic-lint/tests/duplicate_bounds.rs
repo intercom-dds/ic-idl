@@ -213,3 +213,64 @@ union Foo switch (long) {
 ";
     assert_snapshot!(test_lint_hir(source));
 }
+
+#[test]
+fn duplicate_default_on_union_discriminator() {
+    let source = r"
+@default(0) typedef long Tag;
+typedef Tag Alias;
+
+union U switch (@default(1) Alias) {
+    case 0: long value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn duplicate_default_and_unit_on_typedef() {
+    let source = r#"
+@default(1) @unit("m") typedef long Base;
+typedef Base Intermediate;
+@default(1) @unit("cm") typedef Intermediate Derived;
+"#;
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn duplicate_default_and_unit_on_members() {
+    let source = r#"
+@default(1) @unit("m") typedef long Base;
+typedef Base Intermediate;
+struct Struct {
+    @default(2) @unit("cm") Intermediate value;
+};
+
+union Union switch (long) {
+    case 0:
+        @default(2) @unit("cm") Intermediate value;
+};
+
+@annotation Custom {
+    @default(2) @unit("cm") Intermediate value;
+};
+"#;
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn default_and_unit_can_be_added_independently() {
+    let source = r#"
+@default(1) typedef long Base;
+@unit("m") typedef Base Distance;
+typedef Distance Intermediate;
+
+struct Struct {
+    Intermediate inherited;
+    @unit("cm") Base local_unit;
+    @default(2) @unit("mm") long local_both;
+};
+"#;
+    let output = test_lint_hir(source);
+    assert!(output.is_empty(), "{output}");
+}

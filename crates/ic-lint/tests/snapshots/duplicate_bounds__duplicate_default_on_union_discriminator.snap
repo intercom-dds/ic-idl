@@ -1,0 +1,17 @@
+---
+source: crates/ic-lint/tests/duplicate_bounds.rs
+expression: test_lint_hir(source)
+---
+⨯ duplicate-bounds: @default is already defined on typedef `Tag`
+  @ test.idl:5:18
+
+ 2 │ @default(0) typedef long Tag;
+   │  ˆˆˆˆˆˆˆ @default already defined on `Tag`
+ 3 │ typedef Tag Alias;
+ 4 │ 
+ 5 │ union U switch (@default(1) Alias) {
+   │                  ˆˆˆˆˆˆˆ @default on discriminator
+ 6 │     case 0: long value;
+ 7 │ };
+
+  ? remove @default from either the discriminator or the typedef

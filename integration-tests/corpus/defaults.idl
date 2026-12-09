@@ -30,6 +30,9 @@ module default_types {
     const long DEFAULT_COUNT = 100;
     const double DEFAULT_RATE = 0.5;
 
+    @default(42) @unit("items") typedef long ItemCount;
+    typedef ItemCount CountAlias;
+
     struct PrimitiveDefaults {
         boolean bool_empty;
         @default(TRUE) boolean bool_true;
@@ -46,6 +49,10 @@ module default_types {
         string string_empty;
         @default("hello") string string_value;
         @default(DEFAULT_NAME) string string_from_const;
+    };
+
+    struct InheritedDefaults {
+        CountAlias item_count;
     };
 
     struct ArrayDefaults {

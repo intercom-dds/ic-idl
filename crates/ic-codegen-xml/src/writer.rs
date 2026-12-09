@@ -87,6 +87,18 @@ impl XmlWriter {
         self.printer.text("<!-- ").text(text).text(" -->").endl();
     }
 
+    pub fn block_comment(&mut self, text: &str) {
+        self.printer.text("<!--").endl();
+        for line in text.lines() {
+            let mut line = line.to_string();
+            while line.contains("--") {
+                line = line.replace("--", "- -");
+            }
+            self.printer.text(line).endl();
+        }
+        self.printer.text("-->").endl();
+    }
+
     fn write_escaped_attr(&mut self, s: &str) {
         for c in s.chars() {
             match c {

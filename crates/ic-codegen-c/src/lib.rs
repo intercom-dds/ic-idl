@@ -69,6 +69,7 @@ fn escape_c_keyword(ctx: rename::RenameContext) -> Option<String> {
 pub fn codegen_c(
     hir: &ic_hir::ResolvedGraph,
     source_map: &ic_vfs::SourceMap,
+    header_file: Option<&str>,
     options: COptions,
 ) -> Vec<File> {
     let flattened = ic_hir_xform::flatten::transform(hir.clone(), "_");
@@ -79,5 +80,5 @@ pub fn codegen_c(
     };
 
     let hir = rename::transform(flattened.hir, &target);
-    codegen::CGen::new(&hir, source_map, options).generate()
+    codegen::CGen::new(&hir, source_map, header_file, options).generate()
 }

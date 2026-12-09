@@ -103,8 +103,12 @@ pub fn transform_java(hir: &ic_hir::ResolvedGraph, options: &JavaOptions) -> ic_
 }
 
 #[must_use]
-pub fn codegen_java(hir: &ic_hir::ResolvedGraph, options: JavaOptions) -> Vec<File> {
+pub fn codegen_java(
+    hir: &ic_hir::ResolvedGraph,
+    header_file: Option<&str>,
+    options: JavaOptions,
+) -> Vec<File> {
     let hir = transform_java(hir, &options);
-    let generator = JavaGen::new(&hir, options);
+    let generator = JavaGen::new(&hir, header_file, options);
     generator.generate()
 }

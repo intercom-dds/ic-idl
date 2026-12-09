@@ -53,7 +53,11 @@ fn escape_kw(ctx: ic_hir_xform::rename::RenameContext) -> Option<String> {
 }
 
 #[must_use]
-pub fn codegen_proto(hir: &ic_hir::ResolvedGraph, options: ProtoOptions) -> Vec<File> {
+pub fn codegen_proto(
+    hir: &ic_hir::ResolvedGraph,
+    header_file: Option<&str>,
+    options: ProtoOptions,
+) -> Vec<File> {
     // Move nested types into modules
     let (hir, moved_defs) = ic_hir_xform::move_nested::transform(hir.clone());
 
@@ -66,6 +70,6 @@ pub fn codegen_proto(hir: &ic_hir::ResolvedGraph, options: ProtoOptions) -> Vec<
     };
     let hir = rename::transform(hir, &target);
 
-    let generator = ProtoGen::new(&hir, options);
+    let generator = ProtoGen::new(&hir, header_file, options);
     generator.generate()
 }

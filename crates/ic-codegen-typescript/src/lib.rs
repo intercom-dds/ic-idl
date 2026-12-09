@@ -61,7 +61,11 @@ pub struct TypeScriptOptions {
 }
 
 #[must_use]
-pub fn codegen_typescript(hir: &ic_hir::ResolvedGraph, options: TypeScriptOptions) -> Vec<File> {
+pub fn codegen_typescript(
+    hir: &ic_hir::ResolvedGraph,
+    header_file: Option<&str>,
+    options: TypeScriptOptions,
+) -> Vec<File> {
     // Squash reopened modules into single definitions
     let hir = ic_hir_xform::squash_modules::transform(hir.clone());
     let original_hir = hir.clone();
@@ -79,6 +83,6 @@ pub fn codegen_typescript(hir: &ic_hir::ResolvedGraph, options: TypeScriptOption
     };
 
     let hir = rename::transform(hir, &target);
-    let generator = codegen::TsGen::new(&hir, &original_hir, options);
+    let generator = codegen::TsGen::new(&hir, &original_hir, header_file, options);
     generator.generate()
 }

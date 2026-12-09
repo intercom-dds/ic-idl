@@ -867,7 +867,7 @@ impl CppGen<'_> {
         w!(w, "serializer.io(a_info->members[0], discr);\n");
 
         self.emit_union_switch(w, union_ty, "discr", |w, variant| {
-            w!(w, "if (Archive::IS_READER) {\n");
+            w!(w, "if constexpr (Archive::IS_READER) {\n");
             w!(w, "a_value._d(discr);\n");
             w!(w, "}\n");
 

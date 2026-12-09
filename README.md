@@ -86,6 +86,8 @@ cargo xtask integration
 
 See the `integration-tests` directory for more information.
 
+The `e2e` workflow runs the C++ codegen and integration suites on Linux with GCC and on Windows with MSVC.
+
 ---
 
 Generate development documentation:

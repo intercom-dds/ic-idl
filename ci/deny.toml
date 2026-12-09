@@ -37,3 +37,6 @@ unused-allowed-license = "allow"
 
 [licenses.private]
 ignore = true
+
+[bans]
+multiple-versions = "allow"

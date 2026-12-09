@@ -152,7 +152,8 @@ TEST_CASE("stream_insertion_debug" * doctest::test_suite("serialization")) {
 
     union_types::IntOrString value;
     value.str_val("quote\" backslash\\");
-    CHECK(print(value) == R"(IntOrString { _d: 2, str_val: "quote\" backslash\\" })");
+    const auto expected = R"(IntOrString { _d: 2, str_val: "quote\" backslash\\" })";
+    CHECK(print(value) == expected);
     CHECK(
         print(valuetype_types::SimpleValue(42, "answer")) ==
         R"(SimpleValue { id: 42, name: "answer" })"

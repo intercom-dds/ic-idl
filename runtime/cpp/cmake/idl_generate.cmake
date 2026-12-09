@@ -194,16 +194,21 @@ function(IDL_GENERATE)
 
         get_filename_component( _FILE_NAME "${_INPUT}" NAME )
         get_filename_component( _ABS_DIRECTORY "${_INPUT}" DIRECTORY )
+        unset( _MAIN_DEPENDENCY )
 
         # Handle directories: ic-idl will traverse them
         if(IS_DIRECTORY "${_INPUT}")
             get_filename_component( _ABS_INPUT "${_INPUT}" REALPATH )
             set( _FILE_BASENAME "${_FILE_NAME}" )
             get_filename_component( _ABS_DIRECTORY "${_ABS_DIRECTORY}" REALPATH )
+            file(GLOB_RECURSE _IDL_DEPENDENCIES LIST_DIRECTORIES false CONFIGURE_DEPENDS
+                "${_ABS_INPUT}/*.[iI][dD][lL]")
         else()
             get_filename_component( _ABS_DIRECTORY "${_ABS_DIRECTORY}" REALPATH )
             get_filename_component( _FILE_BASENAME "${_INPUT}" NAME_WE )
             set( _ABS_INPUT ${_ABS_DIRECTORY}/${_FILE_NAME} )
+            set( _MAIN_DEPENDENCY MAIN_DEPENDENCY "${_ABS_INPUT}" )
+            set( _IDL_DEPENDENCIES "${_ABS_INPUT}" )
         endif()
 
         set( _INPUT_INCLUDES ${_INCLUDES} -I ${_ABS_DIRECTORY} )
@@ -262,7 +267,7 @@ function(IDL_GENERATE)
             message( "ABS_OUTPUT: ${_ABS_OUTPUT}" )
 
             message( "COMMAND: ${_ENV_CMD_PRETTY} ${IC_EXE} ${_IC_ARGS_PRETTY}" )
-            message( "DEPENDS: ${IC_EXE} ${_ABS_INPUT}" )
+            message( "DEPENDS: ${IC_EXE} ${_IDL_DEPENDENCIES}" )
         endif()
 
         # Messing with a variable we don't need anymore (_FILE_BASENAME) for prettier comments
@@ -275,10 +280,9 @@ function(IDL_GENERATE)
                 ${CMAKE_COMMAND} -E make_directory ${_ABS_DESTINATION}
             COMMAND
                 ${_ENV_CMD} ${IC_EXE} ${_IC_ARGS}
-            MAIN_DEPENDENCY
-                ${_ABS_INPUT}
+            ${_MAIN_DEPENDENCY}
             DEPENDS
-                ${IC_EXE}
+                ${IC_EXE} ${_IDL_DEPENDENCIES}
             WORKING_DIRECTORY
                 ${_ABS_DIRECTORY}
             COMMENT

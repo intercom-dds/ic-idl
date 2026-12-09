@@ -198,7 +198,8 @@ TEST_CASE("debug_scalars" * doctest::test_suite("serialization")) {
 }
 
 TEST_CASE("debug_strings_and_characters" * doctest::test_suite("serialization")) {
-    CHECK(debug(std::string("quote\" backslash\\\n\r\t")) == R"("quote\" backslash\\\n\r\t")");
+    const auto escaped = R"("quote\" backslash\\\n\r\t")";
+    CHECK(debug(std::string("quote\" backslash\\\n\r\t")) == escaped);
     CHECK(debug(std::string("a\0b", 3)) == R"("a\0b")");
     CHECK(debug(std::string("\x01\x7f")) == R"("\u{1}\u{7f}")");
     CHECK(debug(std::u16string(u"\u03bb\U0001f600")) == u8"\"\u03bb\U0001f600\"");

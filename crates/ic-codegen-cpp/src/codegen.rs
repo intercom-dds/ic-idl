@@ -364,6 +364,46 @@ impl<'a> CppGen<'a> {
         }
     }
 
+    pub fn param_cpp_type(
+        &self,
+        ty: &Ty,
+        kind: ParamKind,
+        relative_def: impl Into<Option<DefId>>,
+    ) -> String {
+        let relative_def = relative_def.into();
+        let resolved_ty = self.hir.context.resolve_ty(ty);
+
+        let (pass_by_value, ty_str) = if let TyKind::Adt(def_id) = resolved_ty.kind
+            && let def = self.hir.context.definitions.get(def_id)
+            && matches!(def.kind, DefKind::Interface(_))
+        {
+            (true, self.cpp_type(ty, relative_def))
+        } else if let TyKind::String { wide, .. } = &resolved_ty.kind
+            && kind == ParamKind::In
+        {
+            (
+                true,
+                if *wide {
+                    self.options.collection_mapping.wstring_view.clone()
+                } else {
+                    self.options.collection_mapping.string_view.clone()
+                },
+            )
+        } else {
+            (false, self.cpp_type(ty, relative_def))
+        };
+
+        match kind {
+            ParamKind::In
+                if self.should_use_move::<Member>(&resolved_ty, None) && !pass_by_value =>
+            {
+                format!("const {ty_str}&")
+            }
+            ParamKind::In => ty_str,
+            ParamKind::Out | ParamKind::InOut => format!("{ty_str}&"),
+        }
+    }
+
     pub(crate) fn emit_member(&self, w: &mut Twine, member: &MemberKind<'a>, def_id: DefId) {
         let ty_str = self.member_cpp_type(member.ty(), member, def_id);
         w!(w, ty_str, " ", member.name(), ";\n");
@@ -931,38 +971,8 @@ impl<'a> CppGen<'a> {
         w!(w, "virtual ", return_ty_str, " ", method_name, "(\n");
 
         for (i, param) in proto.params.iter().enumerate() {
-            let resolved_ty = self.hir.context.resolve_ty(&param.ty);
-            let (pass_by_value, ty_str) = if let TyKind::Adt(def_id) = resolved_ty.kind
-                && let def = self.hir.context.definitions.get(def_id)
-                && matches!(def.kind, DefKind::Interface(_))
-            {
-                (true, self.cpp_type(&param.ty, interface_def.id))
-            } else if let TyKind::String { wide, .. } = &resolved_ty.kind
-                && param.kind == ParamKind::In
-            {
-                (
-                    true,
-                    if *wide {
-                        self.options.collection_mapping.wstring_view.clone()
-                    } else {
-                        self.options.collection_mapping.string_view.clone()
-                    },
-                )
-            } else {
-                (false, self.cpp_type(&param.ty, interface_def.id))
-            };
-            let param_name = &param.ident.name;
-
-            match param.kind {
-                ParamKind::In => {
-                    if self.should_use_move::<Member>(&resolved_ty, None) && !pass_by_value {
-                        w!(w, "const ", ty_str, "& a_", param_name);
-                    } else {
-                        w!(w, ty_str, " a_", param_name);
-                    }
-                }
-                ParamKind::Out | ParamKind::InOut => w!(w, ty_str, "& a_", param_name),
-            }
+            let ty_str = self.param_cpp_type(&param.ty, param.kind, interface_def.id);
+            w!(w, ty_str, " a_", param.ident.name);
 
             if i < proto.params.len() - 1 {
                 w!(w, ",\n");

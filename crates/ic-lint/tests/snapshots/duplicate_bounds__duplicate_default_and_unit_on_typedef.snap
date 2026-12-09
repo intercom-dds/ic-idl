@@ -1,0 +1,25 @@
+---
+source: crates/ic-lint/tests/duplicate_bounds.rs
+expression: test_lint_hir(source)
+---
+⨯ duplicate-bounds: @default is already defined on typedef `Base`
+  @ test.idl:4:2
+
+ 2 │ @default(1) @unit("m") typedef long Base;
+   │  ˆˆˆˆˆˆˆ @default already defined on `Base`
+ 3 │ typedef Base Intermediate;
+ 4 │ @default(1) @unit("cm") typedef Intermediate Derived;
+   │  ˆˆˆˆˆˆˆ @default on typedef
+
+  ? remove @default from one of the typedefs
+
+⨯ duplicate-bounds: @unit is already defined on typedef `Base`
+  @ test.idl:4:14
+
+ 2 │ @default(1) @unit("m") typedef long Base;
+   │              ˆˆˆˆ @unit already defined on `Base`
+ 3 │ typedef Base Intermediate;
+ 4 │ @default(1) @unit("cm") typedef Intermediate Derived;
+   │              ˆˆˆˆ @unit on typedef
+
+  ? remove @unit from one of the typedefs

@@ -50,9 +50,9 @@ ic-emit = { path = "../ic-emit" }
 ic-parse = { path = "../ic-parse" }
 ic-preproc = { path = "../ic-preproc" }
 ic-vfs = { path = "../ic-vfs" }
-indicatif = "0.18.4"
-mimalloc = "0.1.50"
-rand = { version = "0.10.1" }
-rustc-hash = "2.1.2"
-serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.149"
+indicatif = "0.18.6"
+mimalloc = "0.1.52"
+rand = { version = "0.10.5" }
+rustc-hash = "2.1.4"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"

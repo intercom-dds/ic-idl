@@ -39,7 +39,7 @@ ic-vfs = { path = "../ic-vfs" }
 intercom-cts.workspace = true
 
 [dev-dependencies]
-insta = "1.48.0"
+insta = "1.49.0"
 
 [lints]
 workspace = true

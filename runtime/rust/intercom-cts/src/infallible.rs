@@ -190,6 +190,10 @@ impl<Ok, Err: Error> UnionDeserializer<'_> for Never<Ok, Err> {
     {
         match self.n {}
     }
+
+    fn decode_null(self) -> Result<Self::Ok, Self::Error> {
+        match self.n {}
+    }
 }
 
 impl<Ok, Err: Error> EnumDeserializer for Never<Ok, Err> {

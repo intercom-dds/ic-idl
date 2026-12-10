@@ -475,6 +475,11 @@ impl<'a, U: UnionDeserializer<'a>> UnionDeserializer<'a> for KeyAdapter<U> {
     {
         Ok(())
     }
+
+    #[inline]
+    fn decode_null(self) -> Result<Self::Ok, Self::Error> {
+        self.inner.decode_null().map(|_| ())
+    }
 }
 
 /// Wrapper that makes [`Marshal`] and [`Unmarshal`] process only key members.

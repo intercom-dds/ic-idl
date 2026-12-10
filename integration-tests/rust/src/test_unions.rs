@@ -25,7 +25,48 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-use crate::union_types;
+use crate::{union_evolution, union_types};
+
+#[test]
+fn unknown_label_skips_union() {
+    let gen2 = union_evolution::WithUnionGen2 {
+        choice: union_evolution::UnionGen2::LongVal(0x0102_0304_0506_0708),
+        after: 0x5a5a_5a5a,
+    };
+
+    let bytes = intercom_cts::cdr2::to_le_bytes(&gen2).unwrap();
+    let gen1: union_evolution::WithUnionGen1 = intercom_cts::cdr2::from_le_bytes(&bytes).unwrap();
+
+    assert_eq!(gen1.choice, union_evolution::UnionGen1::ImplicitDefault);
+    assert_eq!(gen1.after, 0x5a5a_5a5a);
+}
+
+#[test]
+fn implicit_default_skips_unknown_payload() {
+    let values = vec![
+        union_evolution::UnionGen2::LongVal(0x0102_0304_0506_0708),
+        union_evolution::UnionGen2::IntVal(42),
+    ];
+    let bytes = intercom_cts::cdr2::to_le_bytes(&values).unwrap();
+    let decoded: Vec<union_evolution::UnionGen1> =
+        intercom_cts::cdr2::from_le_bytes(&bytes).unwrap();
+
+    assert_eq!(
+        decoded,
+        [
+            union_evolution::UnionGen1::ImplicitDefault,
+            union_evolution::UnionGen1::IntVal(42),
+        ]
+    );
+}
+
+#[test]
+fn union_variant_exceeds_dheader() {
+    let bytes = [4, 0, 0, 0, 1, 0, 0, 0, 42, 0, 0, 0];
+    let decoded = intercom_cts::cdr2::from_le_bytes::<union_evolution::UnionGen1>(&bytes);
+
+    assert_eq!(decoded, Err(intercom_cts::cdr::Error::InvalidLen));
+}
 
 #[test]
 fn union_int_variant() {

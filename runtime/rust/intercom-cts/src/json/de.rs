@@ -263,6 +263,10 @@ impl UnionDeserializer<'_> for &mut JsonReader {
     {
         self.decode_field(info, value)
     }
+
+    fn decode_null(self) -> Result<Self::Ok, Self::Error> {
+        Ok(())
+    }
 }
 
 impl EnumDeserializer for &mut JsonReader {

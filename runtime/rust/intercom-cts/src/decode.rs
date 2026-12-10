@@ -593,6 +593,8 @@ pub trait UnionDeserializer<'a> {
     ) -> Result<Self::Ok, Self::Error>
     where
         T: Unmarshal;
+
+    fn decode_null(self) -> Result<Self::Ok, Self::Error>;
 }
 
 pub trait EnumVisitor {

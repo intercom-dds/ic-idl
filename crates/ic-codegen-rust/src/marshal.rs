@@ -586,7 +586,10 @@ impl RustGen<'_> {
                     for label in &variant.labels {
                         let variant_name = self.union_variant_name(variant, label, union_ty);
                         self.emit_const_value(&label.value, &union_ty.disc.ty, def.id, w);
-                        w!(w, " => Self::", variant_name, ",\n");
+                        w!(w, " => {\n");
+                        w!(w, "state.decode_null()?;\n");
+                        w!(w, "Self::", variant_name, "\n");
+                        w!(w, "},\n");
                     }
                 } else {
                     for label in &variant.labels {
@@ -614,7 +617,10 @@ impl RustGen<'_> {
                 };
 
                 if matches!(variant.ty.kind, TyKind::Null) {
-                    w!(w, "_ => Self::", variant_name, ",\n");
+                    w!(w, "_ => {\n");
+                    w!(w, "state.decode_null()?;\n");
+                    w!(w, "Self::", variant_name, "\n");
+                    w!(w, "},\n");
                 } else {
                     w!(w, "_ => {\n");
                     w!(w, "let mut value = ");

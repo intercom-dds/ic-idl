@@ -61,6 +61,29 @@ module serialization_types {
         uint32 tail;
     };
 
+    @mutable
+    struct MutableSub1 {
+        string value;
+    };
+
+    @mutable
+    struct MutableSub2 {
+        string value;
+        string new_value;
+    };
+
+    struct Gen1 {
+        @key int64 key;
+        MutableSub1 sub_msg;
+        string value;
+    };
+
+    struct Gen2 {
+        @key int64 key;
+        MutableSub2 sub_msg;
+        string value;
+    };
+
     typedef map<short, string, 5> ShortStringMap5;
 
     struct MyMap5 {

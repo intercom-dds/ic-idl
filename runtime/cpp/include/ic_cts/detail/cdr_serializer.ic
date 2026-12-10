@@ -784,7 +784,7 @@ inline bool CdrReader::begin_mutable_member_v1(const MemberInfo& a_member) {
     for (int attempt = 0; attempt < 2; ++attempt) {
         dcps::xtypes::MemberId curr = dcps::xtypes::MEMBER_ID_INVALID;
         while (curr != sentinel && available_bytes() >= sizeof(uint32_t) + m_buffer.read_index()) {
-            if (attempt == 1 && m_buffer.read_index() > search_start) {
+            if (attempt == 1 && m_buffer.read_index() >= search_start) {
                 return false;
             }
             uint32_t curr_flag;

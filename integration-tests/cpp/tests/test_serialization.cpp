@@ -593,6 +593,33 @@ TEST_CASE("map_union_type_info" * doctest::test_suite("serialization")) {
     CHECK(map->element_type == &ic_cts::TypeTraits<serialization_types::MapValue>::type_info);
 }
 
+TEST_CASE("xcdr1_nested_mutable_old_to_new" * doctest::test_suite("serialization")) {
+    const serialization_types::Gen1 source{42, serialization_types::MutableSub1{"inner"}, "outer"};
+    const auto encoding = ic_cts::CDR_XCDR1 | ic_cts::CDR_LITTLE_ENDIAN;
+    ic_cts::Buffer buffer;
+    ic_cts::marshal_cdr(buffer, encoding, source);
+
+    serialization_types::Gen2 decoded;
+    ic_cts::unmarshal_cdr(buffer, encoding, decoded);
+    CHECK(decoded.key == source.key);
+    CHECK(decoded.sub_msg.value == source.sub_msg.value);
+    CHECK(decoded.sub_msg.new_value.empty());
+    CHECK(decoded.value == source.value);
+}
+
+TEST_CASE("xcdr1_nested_mutable_new_to_old" * doctest::test_suite("serialization")) {
+    const serialization_types::Gen2 source{42, serialization_types::MutableSub2{"inner", "added"}, "outer"};
+    const auto encoding = ic_cts::CDR_XCDR1 | ic_cts::CDR_LITTLE_ENDIAN;
+    ic_cts::Buffer buffer;
+    ic_cts::marshal_cdr(buffer, encoding, source);
+
+    serialization_types::Gen1 decoded;
+    ic_cts::unmarshal_cdr(buffer, encoding, decoded);
+    CHECK(decoded.key == source.key);
+    CHECK(decoded.sub_msg.value == source.sub_msg.value);
+    CHECK(decoded.value == source.value);
+}
+
 TEST_CASE("xcdr2_nested_appendable_preserves_tail" * doctest::test_suite("serialization")) {
     const serialization_types::NewOuter source{serialization_types::NewInner{17, 5678}, 1234};
     const auto encoding = ic_cts::CDR_XCDR2 | ic_cts::CDR_LITTLE_ENDIAN;

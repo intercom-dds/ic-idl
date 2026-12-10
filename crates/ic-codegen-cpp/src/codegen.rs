@@ -758,7 +758,7 @@ impl<'a> CppGen<'a> {
         w!(w, self.export_prefix(), "static const ic_cts::TypeInfo type_info;\n");
 
         match &def.kind {
-            DefKind::Struct(_) | DefKind::Except(_) => {
+            DefKind::Struct(_) => {
                 w!(w, "static constexpr bool is_struct = true;\n");
             }
             DefKind::Union(_) => w!(w, "static constexpr bool is_union = true;\n"),
@@ -770,6 +770,12 @@ impl<'a> CppGen<'a> {
                     w!(w, ">;\n");
                     w!(w, "using underlying_type = ", cpp_primitive(enum_ty.ty), ";\n");
                 }
+            }
+            DefKind::Except(_) => {
+                w!(w, "static constexpr bool is_exception = true;\n");
+            }
+            DefKind::Valuetype(_) => {
+                w!(w, "static constexpr bool is_valuetype = true;\n");
             }
             DefKind::Bitmask(bitmask) => {
                 w!(w, "static constexpr bool is_bitmask = true;\n");
@@ -783,7 +789,6 @@ impl<'a> CppGen<'a> {
                 w!(w, ">;\n");
                 w!(w, "using underlying_type = ", cpp_primitive(bitmask.ty), ";\n");
             }
-            DefKind::Valuetype(_) => w!(w, "static constexpr bool is_struct = true;\n"),
             _ => {}
         }
         w!(w, "};\n\n");

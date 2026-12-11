@@ -31,7 +31,10 @@ use std::path::PathBuf;
 use ic_emit::File;
 use ic_hir::ResolvedGraph;
 use ic_hir::hir::{Ann, Def, DefFlags, DefId, DefKind, Numeric, PrimitiveTy, Ty, TyKind};
-use ic_hir_analysis::annotation::{Extensibility, doc, extensibility, is_optional};
+use ic_hir_analysis::annotation::{
+    Extensibility, annotation_argument, doc, extensibility, is_optional,
+};
+use ic_hir_analysis::constraint::is_exclusive_bound;
 use ic_vfs::{FileId, SourceMap};
 use intercom_cts::json::{self, Value, value};
 
@@ -298,15 +301,19 @@ impl<'a> JsonSchemaGen<'a> {
     fn apply_bounds(&self, annotations: &[Ann], obj: &mut BTreeMap<String, Value>) {
         for ann in annotations {
             match self.annotation_name(ann) {
-                Some("min") => {
-                    if let Some(arg) = ann.args.first() {
-                        obj.insert("minimum".to_string(), self.format_numeric(&arg.value));
-                    }
-                }
-                Some("max") => {
-                    if let Some(arg) = ann.args.first() {
-                        obj.insert("maximum".to_string(), self.format_numeric(&arg.value));
-                    }
+                Some(name @ ("min" | "max")) => {
+                    let ctx = &self.hir.context;
+                    let Some(arg) = annotation_argument(ctx, ann, "value") else {
+                        continue;
+                    };
+                    let exclusive = is_exclusive_bound(ctx, ann).unwrap_or(false);
+                    let keyword = match (name, exclusive) {
+                        ("min", false) => "minimum",
+                        ("min", true) => "exclusiveMinimum",
+                        (_, false) => "maximum",
+                        (_, true) => "exclusiveMaximum",
+                    };
+                    obj.insert(keyword.to_string(), self.format_numeric(&arg.value));
                 }
                 Some("range") => {
                     for arg in &ann.args {

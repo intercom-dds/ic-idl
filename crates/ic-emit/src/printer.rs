@@ -225,6 +225,16 @@ impl Twine {
         }
     }
 
+    pub fn comment(&mut self, text: &str) {
+        for line in text.lines() {
+            self.writer.text("//");
+            if !line.is_empty() {
+                self.writer.text(" ").text(line);
+            }
+            self.writer.endl();
+        }
+    }
+
     pub fn blank(&mut self) {
         self.writer.blank();
     }

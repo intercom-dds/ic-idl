@@ -57,6 +57,7 @@ fn escape_idl_keyword(ctx: ic_hir_xform::rename::RenameContext) -> Option<String
 pub fn codegen_idl(
     hir: &ic_hir::ResolvedGraph,
     source_map: &ic_vfs::SourceMap,
+    header_file: Option<&str>,
     options: IdlOptions,
 ) -> Vec<File> {
     let target = Target {
@@ -65,7 +66,7 @@ pub fn codegen_idl(
     };
 
     let hir = rename::transform(hir.clone(), &target);
-    let generator = codegen::IdlGen::new(&hir, source_map, options);
+    let generator = codegen::IdlGen::new(&hir, source_map, header_file, options);
     generator.generate()
 }
 
@@ -82,6 +83,6 @@ pub fn generate_def(
     };
 
     let hir = rename::transform(hir.clone(), &target);
-    let generator = codegen::IdlGen::new(&hir, source_map, options);
+    let generator = codegen::IdlGen::new(&hir, source_map, None, options);
     generator.generate_type(def_id)
 }

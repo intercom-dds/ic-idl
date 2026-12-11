@@ -172,7 +172,7 @@ fn malformed_exclusive_minimum() {
     let source = r#"
 module MyModule {
     struct MalformedExclusiveMin {
-        @ext::exclusive_minimum("not a number") long value;
+        @min(value = "not a number", bound = EXCLUSIVE) long value;
     };
 };
 "#;
@@ -182,7 +182,7 @@ module MyModule {
     let valid = r"
 module MyModule {
     struct GoodExclusiveMin {
-        @ext::exclusive_minimum(5) long value;
+        @min(value = 5, bound = EXCLUSIVE) long value;
     };
 };
 ";
@@ -190,7 +190,7 @@ module MyModule {
     let output = test_lint_hir(valid);
     assert!(
         output.is_empty(),
-        "Expected no diagnostics for valid exclusive_minimum, but got: {output}"
+        "Expected no diagnostics for valid exclusive @min, but got: {output}"
     );
 }
 
@@ -456,7 +456,7 @@ module MyModule {
 fn exclusive_minimum_equal_to_max_is_empty() {
     let source = r"
 struct Foo {
-    @ext::exclusive_minimum(5) @max(5) long value;
+    @min(value = 5, bound = EXCLUSIVE) @max(5) long value;
 };
 ";
     assert_snapshot!(test_lint_hir(source));
@@ -466,7 +466,7 @@ struct Foo {
 fn exclusive_maximum_equal_to_min_is_empty() {
     let source = r"
 struct Foo {
-    @min(5) @ext::exclusive_maximum(5) long value;
+    @min(5) @max(value = 5, bound = EXCLUSIVE) long value;
 };
 ";
     assert_snapshot!(test_lint_hir(source));
@@ -476,7 +476,7 @@ struct Foo {
 fn adjacent_exclusive_integer_bounds_are_empty() {
     let source = r"
 struct Foo {
-    @ext::exclusive_minimum(4) @ext::exclusive_maximum(5) long value;
+    @min(value = 4, bound = EXCLUSIVE) @max(value = 5, bound = EXCLUSIVE) long value;
 };
 ";
     assert_snapshot!(test_lint_hir(source));
@@ -486,7 +486,7 @@ struct Foo {
 fn exclusive_float_bounds_equal_are_empty() {
     let source = r"
 struct Foo {
-    @ext::exclusive_minimum(0.5) @max(0.5) double value;
+    @min(value = 0.5, bound = EXCLUSIVE) @max(0.5) double value;
 };
 ";
     assert_snapshot!(test_lint_hir(source));
@@ -496,7 +496,7 @@ struct Foo {
 fn exclusive_minimum_at_type_maximum() {
     let source = r"
 struct Foo {
-    @ext::exclusive_minimum(255) octet value;
+    @min(value = 255, bound = EXCLUSIVE) octet value;
 };
 ";
     assert_snapshot!(test_lint_hir(source));
@@ -506,8 +506,8 @@ struct Foo {
 fn exclusive_maximum_at_type_minimum() {
     let source = r"
 struct Foo {
-    @ext::exclusive_maximum(0) octet unsigned_value;
-    @ext::exclusive_maximum(-2147483648) long signed_value;
+    @max(value = 0, bound = EXCLUSIVE) octet unsigned_value;
+    @max(value = -2147483648, bound = EXCLUSIVE) long signed_value;
 };
 ";
     assert_snapshot!(test_lint_hir(source));
@@ -519,7 +519,7 @@ fn member_bound_contradicts_typedef_bound() {
 @max(5) typedef long Small;
 
 struct Foo {
-    @ext::exclusive_minimum(10) Small value;
+    @min(value = 10, bound = EXCLUSIVE) Small value;
 };
 ";
     assert_snapshot!(test_lint_hir(source));
@@ -532,7 +532,7 @@ fn member_bound_contradicts_nested_typedef_bound() {
 typedef Small Smaller;
 
 struct Foo {
-    @ext::exclusive_maximum(5) Smaller value;
+    @max(value = 5, bound = EXCLUSIVE) Smaller value;
 };
 ";
     assert_snapshot!(test_lint_hir(source));
@@ -544,7 +544,7 @@ fn member_bound_with_typedef_range_reports_only_duplicate_bounds() {
 @range(min = 0, max = 5) typedef long Small;
 
 struct Foo {
-    @ext::exclusive_maximum(0) Small value;
+    @max(value = 0, bound = EXCLUSIVE) Small value;
 };
 ";
     let output = test_lint_hir(source);
@@ -582,7 +582,7 @@ struct Foo {
 fn malformed_exclusive_minimum_on_valuetype_member() {
     let source = r#"
 valuetype Foo {
-    @ext::exclusive_minimum("x") public long value;
+    @min(value = "x", bound = EXCLUSIVE) public long value;
 };
 "#;
     assert_snapshot!(test_lint_hir(source));
@@ -592,7 +592,7 @@ valuetype Foo {
 fn malformed_exclusive_maximum_on_annotation_member() {
     let source = r#"
 @annotation Foo {
-    @ext::exclusive_maximum("x") long value;
+    @max(value = "x", bound = EXCLUSIVE) long value;
 };
 "#;
     assert_snapshot!(test_lint_hir(source));
@@ -604,12 +604,12 @@ fn satisfiable_exclusive_bounds_are_accepted() {
 @max(10) typedef long Small;
 
 struct Foo {
-    @ext::exclusive_minimum(4) @max(5) long a;
-    @min(4) @ext::exclusive_maximum(5) long b;
-    @ext::exclusive_minimum(0.0) @max(0.5) double c;
-    @ext::exclusive_minimum(254) octet d;
-    @ext::exclusive_maximum(1) octet e;
-    @ext::exclusive_minimum(9) Small f;
+    @min(value = 4, bound = EXCLUSIVE) @max(5) long a;
+    @min(4) @max(value = 5, bound = EXCLUSIVE) long b;
+    @min(value = 0.0, bound = EXCLUSIVE) @max(0.5) double c;
+    @min(value = 254, bound = EXCLUSIVE) octet d;
+    @max(value = 1, bound = EXCLUSIVE) octet e;
+    @min(value = 9, bound = EXCLUSIVE) Small f;
 };
 ";
     let output = test_lint_hir(source);
@@ -623,7 +623,7 @@ struct Inner { long x; };
 
 struct Foo {
     @min(1) string a;
-    @ext::exclusive_maximum(1) sequence<long> b;
+    @max(value = 1, bound = EXCLUSIVE) sequence<long> b;
     @range(min = 0, max = 1) boolean c;
     @max(1) Inner d;
 };
@@ -640,9 +640,9 @@ typedef long Counter;
 struct Foo {
     @min(1) Color color;
     @max('z') char letter;
-    @ext::exclusive_maximum(255) octet byte;
+    @max(value = 255, bound = EXCLUSIVE) octet byte;
     @min(1) fixed<5, 2> amount;
-    @ext::exclusive_minimum(0) double precise;
+    @min(value = 0, bound = EXCLUSIVE) double precise;
     @max(10) Counter counter;
 };
 ";
@@ -664,7 +664,7 @@ fn exclusive_bound_leaves_no_enumerator() {
 enum E { A, B };
 
 struct Foo {
-    @ext::exclusive_minimum(1) E value;
+    @min(value = 1, bound = EXCLUSIVE) E value;
 };
 ";
     assert_snapshot!(test_lint_hir(source));
@@ -674,8 +674,8 @@ struct Foo {
 fn inherited_bounds_leave_no_enumerator() {
     let source = r"
 enum E { @value(0) A, @value(10) B };
-@ext::exclusive_minimum(A) typedef E High;
-@ext::exclusive_minimum(B) typedef E Empty;
+@min(value = A, bound = EXCLUSIVE) typedef E High;
+@min(value = B, bound = EXCLUSIVE) typedef E Empty;
 
 struct Foo {
     @max(9) High value;
@@ -691,8 +691,8 @@ fn enum_bounds_with_valid_enumerators_are_accepted() {
 enum E { A, B, C };
 
 struct Foo {
-    @ext::exclusive_minimum(A) @max(C) E a;
-    @min(1) @ext::exclusive_maximum(2) E b;
+    @min(value = A, bound = EXCLUSIVE) @max(C) E a;
+    @min(1) @max(value = 2, bound = EXCLUSIVE) E b;
 };
 ";
     let output = test_lint_hir(source);
@@ -703,7 +703,7 @@ struct Foo {
 fn adjacent_exclusive_double_bounds_are_empty() {
     let source = r"
 struct Foo {
-    @ext::exclusive_minimum(1.0) @ext::exclusive_maximum(1.0000000000000002) double value;
+    @min(value = 1.0, bound = EXCLUSIVE) @max(value = 1.0000000000000002, bound = EXCLUSIVE) double value;
 };
 ";
     assert_snapshot!(test_lint_hir(source));
@@ -713,8 +713,8 @@ struct Foo {
 fn adjacent_exclusive_float_bounds_use_single_precision() {
     let source = r"
 struct Foo {
-    @ext::exclusive_minimum(1.0) @ext::exclusive_maximum(1.0000001) float narrow;
-    @ext::exclusive_minimum(1.0) @ext::exclusive_maximum(1.0000001) double wide;
+    @min(value = 1.0, bound = EXCLUSIVE) @max(value = 1.0000001, bound = EXCLUSIVE) float narrow;
+    @min(value = 1.0, bound = EXCLUSIVE) @max(value = 1.0000001, bound = EXCLUSIVE) double wide;
 };
 ";
     let output = test_lint_hir(source);
@@ -726,9 +726,9 @@ struct Foo {
 fn fractional_bounds_on_integers_keep_admitted_values() {
     let source = r"
 struct Good {
-    @ext::exclusive_minimum(-3.5) @ext::exclusive_maximum(3.5) long symmetric;
+    @min(value = -3.5, bound = EXCLUSIVE) @max(value = 3.5, bound = EXCLUSIVE) long symmetric;
     @min(2.5) @max(3.5) long single;
-    @ext::exclusive_minimum(2.5) @ext::exclusive_maximum(3.5) long exclusive_single;
+    @min(value = 2.5, bound = EXCLUSIVE) @max(value = 3.5, bound = EXCLUSIVE) long exclusive_single;
     @min(-3.5) @max(-2.5) long negative;
 };
 ";
@@ -741,7 +741,7 @@ fn fractional_bounds_on_integers_leave_no_values() {
     let source = r"
 struct Bad {
     @min(1.5) @max(1.2) long inclusive;
-    @ext::exclusive_minimum(0.5) @ext::exclusive_maximum(1) long exclusive;
+    @min(value = 0.5, bound = EXCLUSIVE) @max(value = 1, bound = EXCLUSIVE) long exclusive;
 };
 ";
     assert_snapshot!(test_lint_hir(source));
@@ -781,9 +781,9 @@ struct Bad {
 fn exclusive_bounds_adjacent_to_type_range() {
     let source = r"
 struct Good {
-    @ext::exclusive_minimum(-1) unsigned long count;
-    @ext::exclusive_maximum(256) octet byte;
-    @ext::exclusive_minimum(-1) @ext::exclusive_maximum(256) octet full;
+    @min(value = -1, bound = EXCLUSIVE) unsigned long count;
+    @max(value = 256, bound = EXCLUSIVE) octet byte;
+    @min(value = -1, bound = EXCLUSIVE) @max(value = 256, bound = EXCLUSIVE) octet full;
 };
 ";
     let output = test_lint_hir(source);
@@ -794,10 +794,10 @@ struct Good {
 fn exclusive_bounds_beyond_type_range() {
     let source = r"
 struct Bad {
-    @ext::exclusive_minimum(-2) unsigned long count;
-    @ext::exclusive_maximum(257) octet byte;
-    @ext::exclusive_maximum(-1) octet below;
-    @ext::exclusive_minimum(256) octet above;
+    @min(value = -2, bound = EXCLUSIVE) unsigned long count;
+    @max(value = 257, bound = EXCLUSIVE) octet byte;
+    @max(value = -1, bound = EXCLUSIVE) octet below;
+    @min(value = 256, bound = EXCLUSIVE) octet above;
 };
 ";
     assert_snapshot!(test_lint_hir(source));
@@ -807,7 +807,7 @@ struct Bad {
 fn fractional_bounds_on_fixed_are_accepted() {
     let source = r"
 struct Good {
-    @ext::exclusive_minimum(1.25) fixed<5, 2> exclusive;
+    @min(value = 1.25, bound = EXCLUSIVE) fixed<5, 2> exclusive;
     @min(1.25) @max(2.5) fixed<5, 2> inclusive;
     @range(min = 0.5, max = 9.5) fixed<5, 2> ranged;
     @min(1) @max(2) fixed<5, 2> whole;
@@ -822,7 +822,28 @@ fn empty_bounds_on_fixed() {
     let source = r"
 struct Bad {
     @min(3.5) @max(1.5) fixed<5, 2> inverted;
-    @ext::exclusive_minimum(1.25) @max(1.25) fixed<5, 2> excluded;
+    @min(value = 1.25, bound = EXCLUSIVE) @max(1.25) fixed<5, 2> excluded;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn bound_must_be_a_bound_kind() {
+    let source = r"
+struct Foo {
+    @min(value = 1, bound = 7) long low;
+    @max(value = 9, bound = 2) long high;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn positional_exclusive_bound() {
+    let source = r"
+struct Foo {
+    @min(255, EXCLUSIVE) octet value;
 };
 ";
     assert_snapshot!(test_lint_hir(source));

@@ -1,6 +1,5 @@
 ---
 source: crates/ic-lint/tests/validation_constraint.rs
-assertion_line: 64
 expression: test_lint_hir(source)
 ---
 ⨯ validation-constraint: @ext::min_length applies only to string types
@@ -10,7 +9,7 @@ expression: test_lint_hir(source)
  3 │     @ext::min_length(1) long a;
    │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ target type is not a string
  4 │     @ext::max_length(1) sequence<char> b;
- 5 │     @ext::pattern_ecma262("^x$") octet c;
+ 5 │     @ext::pattern(value = "^x$", kind = ECMA262) octet c;
 
 ⨯ validation-constraint: @ext::max_length applies only to string types
   @ test.idl:4:6
@@ -19,14 +18,14 @@ expression: test_lint_hir(source)
  3 │     @ext::min_length(1) long a;
  4 │     @ext::max_length(1) sequence<char> b;
    │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ target type is not a string
- 5 │     @ext::pattern_ecma262("^x$") octet c;
+ 5 │     @ext::pattern(value = "^x$", kind = ECMA262) octet c;
  6 │ };
 
-⨯ validation-constraint: @ext::pattern_ecma262 applies only to string types
+⨯ validation-constraint: @ext::pattern applies only to string types
   @ test.idl:5:6
 
  3 │     @ext::min_length(1) long a;
  4 │     @ext::max_length(1) sequence<char> b;
- 5 │     @ext::pattern_ecma262("^x$") octet c;
-   │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ target type is not a string
+ 5 │     @ext::pattern(value = "^x$", kind = ECMA262) octet c;
+   │      ˆˆˆˆˆˆˆˆˆˆˆˆ target type is not a string
  6 │ };

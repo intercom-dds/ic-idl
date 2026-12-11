@@ -1,6 +1,5 @@
 ---
 source: crates/ic-lint/tests/range_bound.rs
-assertion_line: 631
 expression: test_lint_hir(source)
 ---
 ⨯ range-bound: @min applies only to numeric, character, and enum types
@@ -9,16 +8,16 @@ expression: test_lint_hir(source)
  4 │ struct Foo {
  5 │     @min(1) string a;
    │      ˆˆˆ target type is not numeric
- 6 │     @ext::exclusive_maximum(1) sequence<long> b;
+ 6 │     @max(value = 1, bound = EXCLUSIVE) sequence<long> b;
  7 │     @range(min = 0, max = 1) boolean c;
 
-⨯ range-bound: @ext::exclusive_maximum applies only to numeric, character, and enum types
+⨯ range-bound: @max applies only to numeric, character, and enum types
   @ test.idl:6:6
 
  4 │ struct Foo {
  5 │     @min(1) string a;
- 6 │     @ext::exclusive_maximum(1) sequence<long> b;
-   │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ target type is not numeric
+ 6 │     @max(value = 1, bound = EXCLUSIVE) sequence<long> b;
+   │      ˆˆˆ target type is not numeric
  7 │     @range(min = 0, max = 1) boolean c;
  8 │     @max(1) Inner d;
 
@@ -26,7 +25,7 @@ expression: test_lint_hir(source)
   @ test.idl:7:6
 
  5 │     @min(1) string a;
- 6 │     @ext::exclusive_maximum(1) sequence<long> b;
+ 6 │     @max(value = 1, bound = EXCLUSIVE) sequence<long> b;
  7 │     @range(min = 0, max = 1) boolean c;
    │      ˆˆˆˆˆ target type is not numeric
  8 │     @max(1) Inner d;
@@ -35,7 +34,7 @@ expression: test_lint_hir(source)
 ⨯ range-bound: @max applies only to numeric, character, and enum types
   @ test.idl:8:6
 
-  6 │     @ext::exclusive_maximum(1) sequence<long> b;
+  6 │     @max(value = 1, bound = EXCLUSIVE) sequence<long> b;
   7 │     @range(min = 0, max = 1) boolean c;
   8 │     @max(1) Inner d;
     │      ˆˆˆ target type is not numeric

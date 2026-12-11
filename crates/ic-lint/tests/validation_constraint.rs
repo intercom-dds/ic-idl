@@ -34,14 +34,14 @@ use common::test_lint_hir;
 fn valid_constraints_are_accepted() {
     let source = r#"
 @ext::min_length(3) @ext::max_length(24) typedef string<32> Name;
-@ext::pattern_ecma262("^[A-Z]+$") typedef string Code;
+@ext::pattern(value = "^[A-Z]+$", kind = ECMA262) typedef string Code;
 typedef Name ShortName;
 
 struct Foo {
     @ext::min_length(1) @ext::max_length(1) string single;
     Name name;
     ShortName short_name;
-    @ext::pattern_python("^[A-Z]+$") @ext::pattern_xsd("[A-Z]+") wstring code;
+    @ext::pattern(value = "^[A-Z]+$", kind = PYTHON) @ext::pattern(value = "[A-Z]+", kind = XSD) wstring code;
     @ext::min_items(2) sequence<long, 16> readings;
     @ext::min_items(16) sequence<long, 16> full;
     @ext::min_items(5) sequence<long> unbounded;
@@ -58,7 +58,7 @@ fn string_annotations_on_non_string() {
 struct Foo {
     @ext::min_length(1) long a;
     @ext::max_length(1) sequence<char> b;
-    @ext::pattern_ecma262("^x$") octet c;
+    @ext::pattern(value = "^x$", kind = ECMA262) octet c;
 };
 "#;
     assert_snapshot!(test_lint_hir(source));
@@ -181,11 +181,11 @@ struct Foo {
 }
 
 #[test]
-fn pattern_dialect_repeated_across_nested_typedefs() {
+fn pattern_kind_repeated_across_nested_typedefs() {
     let source = r#"
-@ext::pattern_python("^[a-z]+$") typedef string Lower;
+@ext::pattern(value = "^[a-z]+$", kind = PYTHON) typedef string Lower;
 typedef Lower Word;
-@ext::pattern_python("^[a-z]{1,4}$") typedef Word ShortWord;
+@ext::pattern(value = "^[a-z]{1,4}$", kind = PYTHON) typedef Word ShortWord;
 "#;
     assert_snapshot!(test_lint_hir(source));
 }
@@ -211,10 +211,10 @@ struct Foo {
 #[test]
 fn different_constraints_along_chain_are_accepted() {
     let source = r#"
-@ext::pattern_ecma262("^[a-z]+$") @ext::max_length(64) typedef string Name;
+@ext::pattern(value = "^[a-z]+$", kind = ECMA262) @ext::max_length(64) typedef string Name;
 
 struct Foo {
-    @ext::pattern_python("^[a-z]+$") @ext::min_length(1) Name value;
+    @ext::pattern(value = "^[a-z]+$", kind = PYTHON) @ext::min_length(1) Name value;
 };
 "#;
     let output = test_lint_hir(source);
@@ -281,8 +281,44 @@ fn constant_pattern_repeated_across_typedefs() {
     let source = r#"
 const string LOWERCASE = "[a-z]+";
 
-@ext::pattern_xsd(LOWERCASE) typedef string Word;
-@ext::pattern_xsd("[a-z]{3}") typedef Word Code;
+@ext::pattern(value = LOWERCASE, kind = XSD) typedef string Word;
+@ext::pattern(value = "[a-z]{3}", kind = XSD) typedef Word Code;
+"#;
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn pattern_kind_repeated_on_same_declaration() {
+    let source = r#"
+@ext::pattern(value = "[a-z]+", kind = XSD)
+@ext::pattern(value = "^[a-z]+$", kind = ECMA262)
+@ext::pattern(value = "[A-Z]+", kind = XSD)
+typedef string Word;
+
+struct Foo {
+    @ext::pattern(value = "a", kind = PYTHON) @ext::pattern(value = "b", kind = PYTHON) string code;
+};
+"#;
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn pattern_kind_must_be_a_pattern_kind() {
+    let source = r#"
+struct Foo {
+    @ext::pattern(value = "a", kind = 7) string code;
+};
+"#;
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn pattern_requires_kind() {
+    let source = r#"
+struct Foo {
+    @ext::pattern("a") string positional;
+    @ext::pattern(value = "a") string named;
+};
 "#;
     assert_snapshot!(test_lint_hir(source));
 }

@@ -31,7 +31,7 @@ mod common;
 use ic_hir::hir::{Def, DefKind, Member, Numeric};
 use ic_hir_analysis::annotation::annotation_argument;
 use ic_hir_analysis::constraint::{
-    BoundSource, ConstraintKind, PatternDialect, constraint_chain, constraint_kind,
+    BoundSource, ConstraintKind, PatternKind, constraint_chain, constraint_kind,
     declared_constraints, effective_constraints,
 };
 
@@ -55,10 +55,9 @@ fn classifies_builtin_constraint_annotations() {
     let hir = common::parse_and_resolve_successfully(
         r#"
         struct S {
-            @min(0) @max(1) @range(min = 0, max = 1)
-            @ext::exclusive_minimum(0) @ext::exclusive_maximum(1) long a;
+            @min(0) @max(value = 1, bound = EXCLUSIVE) @range(min = 0, max = 1) long a;
             @ext::min_length(1) @ext::max_length(2)
-            @ext::pattern_ecma262("a") @ext::pattern_python("b") @ext::pattern_xsd("c") string b;
+            @ext::pattern(value = "a", kind = ECMA262) string b;
             @ext::min_items(1) sequence<long> c;
             @key long d;
         };
@@ -76,11 +75,9 @@ fn classifies_builtin_constraint_annotations() {
     assert_eq!(
         kinds(&members[0]),
         [
-            Some(ConstraintKind::Lower { exclusive: false }),
-            Some(ConstraintKind::Upper { exclusive: false }),
+            Some(ConstraintKind::Lower),
+            Some(ConstraintKind::Upper),
             Some(ConstraintKind::Range),
-            Some(ConstraintKind::Lower { exclusive: true }),
-            Some(ConstraintKind::Upper { exclusive: true }),
         ]
     );
     assert_eq!(
@@ -88,9 +85,7 @@ fn classifies_builtin_constraint_annotations() {
         [
             Some(ConstraintKind::MinLength),
             Some(ConstraintKind::MaxLength),
-            Some(ConstraintKind::Pattern(PatternDialect::Ecma262)),
-            Some(ConstraintKind::Pattern(PatternDialect::Python)),
-            Some(ConstraintKind::Pattern(PatternDialect::Xsd)),
+            Some(ConstraintKind::Pattern),
         ]
     );
     assert_eq!(kinds(&members[2]), [Some(ConstraintKind::MinItems)]);
@@ -106,7 +101,7 @@ fn resolves_declared_bounds() {
         struct Properties {
             @MIN(-12) @MAX(12) short limits;
             @RANGE(max = 24, min = 12) short bounded;
-            @ext::exclusive_minimum(0) @ext::exclusive_maximum(1.5) double open;
+            @min(value = 0, bound = EXCLUSIVE) @max(value = 1.5, bound = EXCLUSIVE) double open;
             long unbounded;
         };
         ",
@@ -131,14 +126,8 @@ fn resolves_declared_bounds() {
     let open = declared_constraints(&hir.context, &members[2]);
     let lower = open.lower.unwrap();
     let upper = open.upper.unwrap();
-    assert_eq!(
-        (lower.exclusive, lower.source),
-        (true, BoundSource::ExclusiveMinimum)
-    );
-    assert_eq!(
-        (upper.exclusive, upper.source),
-        (true, BoundSource::ExclusiveMaximum)
-    );
+    assert_eq!((lower.exclusive, lower.source), (true, BoundSource::Min));
+    assert_eq!((upper.exclusive, upper.source), (true, BoundSource::Max));
     assert_eq!(lower.value, &Numeric::Int32(0));
 
     assert!(declared_constraints(&hir.context, &members[3]).is_empty());
@@ -149,7 +138,7 @@ fn resolves_positional_and_named_arguments() {
     let hir = common::parse_and_resolve_successfully(
         r"
         struct S {
-            @min(5) @ext::exclusive_maximum(value = 9) long mixed;
+            @min(5) @max(value = 9, bound = EXCLUSIVE) long mixed;
             @range(max = 7, min = 3) long reversed;
         };
         ",
@@ -180,7 +169,7 @@ fn preserves_constant_references() {
         const short LOW = 1;
         const short HIGH = 12;
         struct Properties {
-            @min(LOW) @ext::exclusive_maximum(HIGH) short value;
+            @min(LOW) @max(value = HIGH, bound = EXCLUSIVE) short value;
             @range(min = LOW, max = HIGH) short ranged;
         };
         ",
@@ -205,14 +194,13 @@ fn ignores_user_defined_annotations_with_builtin_names() {
         module Custom {
             @annotation min { any value; };
             @annotation range { any min; any max; };
-            @annotation exclusive_minimum { any value; };
             @annotation min_length { unsigned long value; };
-            @annotation pattern_xsd { string value; };
+            @annotation pattern { string value; };
         };
 
         struct Properties {
-            @Custom::min(1) @Custom::range(min = 1, max = 12) @Custom::exclusive_minimum(1)
-            @Custom::min_length(1) @Custom::pattern_xsd("x") string custom;
+            @Custom::min(1) @Custom::range(min = 1, max = 12)
+            @Custom::min_length(1) @Custom::pattern("x") string custom;
         };
         "#,
     );
@@ -233,7 +221,7 @@ fn resolves_length_item_and_pattern_constraints() {
         r#"
         struct S {
             @ext::min_length(3) @ext::max_length(24)
-            @ext::pattern_ecma262("^[A-Z]+$") @ext::pattern_xsd("[A-Z]+") string name;
+            @ext::pattern(value = "^[A-Z]+$", kind = ECMA262) @ext::pattern(value = "[A-Z]+", kind = XSD) string name;
             @ext::min_items(2) sequence<long, 8> readings;
         };
         "#,
@@ -244,11 +232,11 @@ fn resolves_length_item_and_pattern_constraints() {
     assert_eq!(name.min_length.unwrap().value, 3);
     assert_eq!(name.max_length.unwrap().value, 24);
     assert_eq!(
-        name.pattern(PatternDialect::Ecma262).unwrap().regex,
+        name.pattern(PatternKind::Ecma262).unwrap().regex,
         "^[A-Z]+$"
     );
-    assert_eq!(name.pattern(PatternDialect::Xsd).unwrap().regex, "[A-Z]+");
-    assert!(name.pattern(PatternDialect::Python).is_none());
+    assert_eq!(name.pattern(PatternKind::Xsd).unwrap().regex, "[A-Z]+");
+    assert!(name.pattern(PatternKind::Python).is_none());
     assert!(name.lower.is_none());
 
     let readings = declared_constraints(&hir.context, &members[1]);
@@ -260,19 +248,16 @@ fn conflicting_annotations_resolve_deterministically() {
     let hir = common::parse_and_resolve_successfully(
         r#"
         struct S {
-            @ext::exclusive_minimum(1) @min(2) long first_wins;
+            @min(value = 1, bound = EXCLUSIVE) @min(2) long first_wins;
             @range(min = 0, max = 10) @max(5) long dedicated_hides_range;
-            @ext::pattern_python("a") @ext::pattern_python("b") string first_pattern;
+            @ext::pattern(value = "a", kind = PYTHON) @ext::pattern(value = "b", kind = PYTHON) string first_pattern;
         };
         "#,
     );
     let members = members(&hir, "S");
 
     let first_wins = declared_constraints(&hir.context, &members[0]);
-    assert_eq!(
-        first_wins.lower.unwrap().source,
-        BoundSource::ExclusiveMinimum
-    );
+    assert_eq!(first_wins.lower.unwrap().source, BoundSource::Min);
 
     let dedicated = declared_constraints(&hir.context, &members[1]);
     assert!(dedicated.lower.is_none());
@@ -288,7 +273,7 @@ fn walks_typedef_chain_nearest_first() {
     let hir = common::parse_and_resolve_successfully(
         r#"
         @min(0) @ext::max_length(9) typedef string Base;
-        @ext::pattern_xsd("[a-z]+") typedef Base Middle;
+        @ext::pattern(value = "[a-z]+", kind = XSD) typedef Base Middle;
         typedef Middle Outer;
 
         struct S {
@@ -316,7 +301,7 @@ fn walks_typedef_chain_nearest_first() {
     );
     assert_eq!(
         effective
-            .pattern(PatternDialect::Xsd)
+            .pattern(PatternKind::Xsd)
             .unwrap()
             .origin
             .unwrap()
@@ -381,15 +366,10 @@ fn chain_stops_at_non_alias_types() {
 
 #[test]
 fn names_constraint_kinds_canonically() {
-    assert_eq!(ConstraintKind::Lower { exclusive: false }.name(), "min");
-    assert_eq!(
-        ConstraintKind::Upper { exclusive: true }.name(),
-        "ext::exclusive_maximum"
-    );
-    assert_eq!(
-        ConstraintKind::Pattern(PatternDialect::Python).name(),
-        "ext::pattern_python"
-    );
+    assert_eq!(ConstraintKind::Lower.name(), "min");
+    assert_eq!(ConstraintKind::Upper.name(), "max");
+    assert_eq!(ConstraintKind::Pattern.name(), "ext::pattern");
+    assert_eq!(PatternKind::Python.name(), "PYTHON");
 }
 
 #[test]
@@ -423,35 +403,58 @@ fn resolves_lengths_through_constants() {
 
 #[test]
 fn fractional_bounds_round_to_admitted_integers() {
-    let coerce = |source: BoundSource, value: f64| {
-        source.coerce(&Numeric::Double(value), ic_hir::hir::PrimitiveTy::Int32)
+    let coerce = |source: BoundSource, exclusive: bool, value: f64| {
+        source.coerce(
+            &Numeric::Double(value),
+            ic_hir::hir::PrimitiveTy::Int32,
+            exclusive,
+        )
     };
 
-    assert_eq!(coerce(BoundSource::Min, 1.5), Some(Numeric::Int32(2)));
-    assert_eq!(coerce(BoundSource::Min, -1.5), Some(Numeric::Int32(-1)));
-    assert_eq!(coerce(BoundSource::RangeMin, 1.5), Some(Numeric::Int32(2)));
-    assert_eq!(coerce(BoundSource::Max, 1.5), Some(Numeric::Int32(1)));
-    assert_eq!(coerce(BoundSource::Max, -1.5), Some(Numeric::Int32(-2)));
-    assert_eq!(coerce(BoundSource::RangeMax, 1.5), Some(Numeric::Int32(1)));
     assert_eq!(
-        coerce(BoundSource::ExclusiveMinimum, 3.5),
+        coerce(BoundSource::Min, false, 1.5),
+        Some(Numeric::Int32(2))
+    );
+    assert_eq!(
+        coerce(BoundSource::Min, false, -1.5),
+        Some(Numeric::Int32(-1))
+    );
+    assert_eq!(
+        coerce(BoundSource::RangeMin, false, 1.5),
+        Some(Numeric::Int32(2))
+    );
+    assert_eq!(
+        coerce(BoundSource::Max, false, 1.5),
+        Some(Numeric::Int32(1))
+    );
+    assert_eq!(
+        coerce(BoundSource::Max, false, -1.5),
+        Some(Numeric::Int32(-2))
+    );
+    assert_eq!(
+        coerce(BoundSource::RangeMax, false, 1.5),
+        Some(Numeric::Int32(1))
+    );
+    assert_eq!(coerce(BoundSource::Min, true, 3.5), Some(Numeric::Int32(3)));
+    assert_eq!(
+        coerce(BoundSource::Min, true, -3.5),
+        Some(Numeric::Int32(-4))
+    );
+    assert_eq!(coerce(BoundSource::Max, true, 3.5), Some(Numeric::Int32(4)));
+    assert_eq!(
+        coerce(BoundSource::Max, true, -3.5),
+        Some(Numeric::Int32(-3))
+    );
+    assert_eq!(
+        coerce(BoundSource::Max, false, 3.0),
         Some(Numeric::Int32(3))
     );
     assert_eq!(
-        coerce(BoundSource::ExclusiveMinimum, -3.5),
-        Some(Numeric::Int32(-4))
-    );
-    assert_eq!(
-        coerce(BoundSource::ExclusiveMaximum, 3.5),
-        Some(Numeric::Int32(4))
-    );
-    assert_eq!(
-        coerce(BoundSource::ExclusiveMaximum, -3.5),
-        Some(Numeric::Int32(-3))
-    );
-    assert_eq!(coerce(BoundSource::Max, 3.0), Some(Numeric::Int32(3)));
-    assert_eq!(
-        BoundSource::Max.coerce(&Numeric::Double(1.5), ic_hir::hir::PrimitiveTy::Float64),
+        BoundSource::Max.coerce(
+            &Numeric::Double(1.5),
+            ic_hir::hir::PrimitiveTy::Float64,
+            false
+        ),
         Some(Numeric::Double(1.5))
     );
 }
@@ -464,14 +467,14 @@ fn resolves_patterns_through_constants() {
         const string WORD = BASE;
 
         struct S {
-            @ext::pattern_xsd(WORD) string a;
+            @ext::pattern(value = WORD, kind = XSD) string a;
         };
         "#,
     );
     let constraints = declared_constraints(&hir.context, &members(&hir, "S")[0]);
 
     assert_eq!(
-        constraints.pattern(PatternDialect::Xsd).unwrap().regex,
+        constraints.pattern(PatternKind::Xsd).unwrap().regex,
         "[a-z]+"
     );
 }

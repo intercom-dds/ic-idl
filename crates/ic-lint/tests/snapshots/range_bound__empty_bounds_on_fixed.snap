@@ -9,18 +9,18 @@ expression: test_lint_hir(source)
  3 │     @min(3.5) @max(1.5) fixed<5, 2> inverted;
    │      ˆˆˆ       ˆˆˆ max value here
    │      └─ min value here
- 4 │     @ext::exclusive_minimum(1.25) @max(1.25) fixed<5, 2> excluded;
+ 4 │     @min(value = 1.25, bound = EXCLUSIVE) @max(1.25) fixed<5, 2> excluded;
  5 │ };
 
   ? ensure @min is less than or equal to @max
 
-⨯ range-bound: @ext::exclusive_minimum value (1.25) and @max value (1.25) leave no valid values
+⨯ range-bound: @min value (1.25) and @max value (1.25) leave no valid values
   @ test.idl:4:6
 
  2 │ struct Bad {
  3 │     @min(3.5) @max(1.5) fixed<5, 2> inverted;
- 4 │     @ext::exclusive_minimum(1.25) @max(1.25) fixed<5, 2> excluded;
-   │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ        ˆˆˆ max value here
+ 4 │     @min(value = 1.25, bound = EXCLUSIVE) @max(1.25) fixed<5, 2> excluded;
+   │      ˆˆˆ                                   ˆˆˆ max value here
    │      └─ min value here
  5 │ };
 

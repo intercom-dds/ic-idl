@@ -142,12 +142,22 @@ module ext {
 
 @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
 @annotation min {
+    enum BoundKind {
+        INCLUSIVE,
+        EXCLUSIVE
+    };
     any value;
+    BoundKind bound default INCLUSIVE;
 };
 
 @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
 @annotation max {
+    enum BoundKind {
+        INCLUSIVE,
+        EXCLUSIVE
+    };
     any value;
+    BoundKind bound default INCLUSIVE;
 };
 
 @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
@@ -367,32 +377,18 @@ module ext {
     };
 
     @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
-    @annotation pattern_ecma262 {
+    @annotation pattern {
+        enum PatternKind {
+            ECMA262,
+            PYTHON,
+            XSD
+        };
         string value;
-    };
-
-    @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
-    @annotation pattern_python {
-        string value;
-    };
-
-    @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
-    @annotation pattern_xsd {
-        string value;
+        PatternKind kind;
     };
 
     @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
     @annotation min_items {
         unsigned long value;
-    };
-
-    @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
-    @annotation exclusive_minimum {
-        any value;
-    };
-
-    @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
-    @annotation exclusive_maximum {
-        any value;
     };
 }; // module ext

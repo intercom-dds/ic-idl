@@ -31,8 +31,8 @@ use ic_hir::visit::Visitor;
 use ic_hir::{ResolvedGraph, visit};
 use ic_hir_analysis::annotation::annotation_argument;
 use ic_hir_analysis::constraint::{
-    ConstraintKind, ConstraintTarget, Constraints, LengthLimit, constraint_chain, constraint_kind,
-    declared_constraints, effective_constraints, length_value,
+    ConstraintKind, ConstraintTarget, Constraints, LengthLimit, PatternKind, constraint_chain,
+    constraint_kind, declared_constraints, effective_constraints, length_value, pattern_kind,
 };
 
 use crate::{Category, Lint, LintCtx};
@@ -53,7 +53,7 @@ impl<'a> Lint<'a> for ValidationConstraint<'a> {
 
     fn description() -> &'static str {
         "Validates targets, values, and typedef-chain repetition of @ext::min_length, \
-         @ext::max_length, @ext::min_items, and @ext::pattern_* annotations"
+         @ext::max_length, @ext::min_items, and @ext::pattern annotations"
     }
 
     fn check_hir(ctx: &'a LintCtx<'_>, hir: &ResolvedGraph) {
@@ -80,9 +80,7 @@ impl<'a> ValidationConstraint<'a> {
                 continue;
             };
             let (expected, matches) = match kind {
-                ConstraintKind::MinLength
-                | ConstraintKind::MaxLength
-                | ConstraintKind::Pattern(_) => {
+                ConstraintKind::MinLength | ConstraintKind::MaxLength | ConstraintKind::Pattern => {
                     ("string", matches!(resolved.kind, TyKind::String { .. }))
                 }
                 ConstraintKind::MinItems => {
@@ -123,6 +121,55 @@ impl<'a> ValidationConstraint<'a> {
                 );
             }
         }
+    }
+
+    fn check_pattern_kinds(&self, target: &(impl ConstraintTarget + ?Sized), location: &str) {
+        let ctx = &self.hir.context;
+        let mut seen: Vec<(PatternKind, &Ann)> = Vec::new();
+        for annotation in target.annotations() {
+            if constraint_kind(ctx, annotation) != Some(ConstraintKind::Pattern) {
+                continue;
+            }
+            let Some(kind) = pattern_kind(ctx, annotation) else {
+                if let Some(argument) = annotation_argument(ctx, annotation, "kind") {
+                    self.emit(
+                        "@ext::pattern kind must be ECMA262, PYTHON, or XSD".to_string(),
+                        Label::new(argument.ident.span).message("not a pattern kind"),
+                        None,
+                    );
+                }
+                continue;
+            };
+            let Some(&(_, first)) = seen.iter().find(|(seen_kind, _)| *seen_kind == kind) else {
+                seen.push((kind, annotation));
+                continue;
+            };
+            let name = Self::pattern_name(kind);
+            let diag = self
+                .ctx
+                .diag_span(
+                    Self::name(),
+                    Self::category(),
+                    format!("duplicate {name} on {location}"),
+                    Label::new(annotation.ident.span).message("duplicate pattern kind"),
+                )
+                .label(Label::new(first.ident.span).message(format!("first {name} here")))
+                .help(format!(
+                    "{} {location} carries one @ext::pattern per kind",
+                    if location.starts_with('a') { "an" } else { "a" }
+                ));
+            Self::report(self.ctx, diag);
+        }
+    }
+
+    fn pattern_name(kind: PatternKind) -> String {
+        format!("@ext::pattern(kind = {})", kind.name())
+    }
+
+    fn repeat_key(&self, annotation: &Ann) -> Option<(ConstraintKind, Option<PatternKind>)> {
+        let ctx = &self.hir.context;
+        let kind = constraint_kind(ctx, annotation)?;
+        Some((kind, pattern_kind(ctx, annotation)))
     }
 
     fn check_type_bound(
@@ -236,15 +283,15 @@ impl<'a> ValidationConstraint<'a> {
             };
             let inherited = Self::repeatable_constraints(&level.constraints);
             pending.retain(|local| {
-                let kind = constraint_kind(ctx, local);
+                let key = self.repeat_key(local);
                 let Some(previous) = inherited
                     .iter()
-                    .find(|inherited| constraint_kind(ctx, inherited) == kind)
+                    .find(|inherited| self.repeat_key(inherited) == key)
                 else {
                     return true;
                 };
-                if let Some(kind) = kind {
-                    self.report_repeated(kind, local, previous, &typedef.ident.name, location);
+                if let Some(key) = key {
+                    self.report_repeated(key, local, previous, &typedef.ident.name, location);
                 }
                 false
             });
@@ -256,13 +303,16 @@ impl<'a> ValidationConstraint<'a> {
 
     fn report_repeated(
         &self,
-        kind: ConstraintKind,
+        (kind, pattern_kind): (ConstraintKind, Option<PatternKind>),
         local: &Ann,
         previous: &Ann,
         typedef_name: &str,
         location: &str,
     ) {
-        let name = format!("@{}", kind.name());
+        let name = match pattern_kind {
+            Some(pattern_kind) => Self::pattern_name(pattern_kind),
+            None => format!("@{}", kind.name()),
+        };
         let help = if location == "typedef" {
             format!("remove {name} from one of the typedefs")
         } else {
@@ -290,6 +340,7 @@ impl<'a> ValidationConstraint<'a> {
         };
         self.check_targets(target, ty);
         self.check_values(target);
+        self.check_pattern_kinds(target, location);
         self.check_repeated(target, location);
 
         let declared = declared_constraints(&self.hir.context, target);

@@ -25,14 +25,14 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Validation constraint vocabulary: all eight @ext:: validation annotations
+// Validation constraint vocabulary: exclusive bounds and the @ext:: validation annotations
 // applied to typical shapes.
 
 module validation_annotations {
 
-    @ext::pattern_ecma262("^[A-Z][A-Za-z0-9]*$")
-    @ext::pattern_python("^[A-Z][A-Za-z0-9]*$")
-    @ext::pattern_xsd("[A-Z][A-Za-z0-9]*")
+    @ext::pattern(value = "^[A-Z][A-Za-z0-9]*$", kind = ECMA262)
+    @ext::pattern(value = "^[A-Z][A-Za-z0-9]*$", kind = PYTHON)
+    @ext::pattern(value = "[A-Z][A-Za-z0-9]*", kind = XSD)
     typedef string Identifier;
 
     @ext::min_length(3)
@@ -40,8 +40,8 @@ module validation_annotations {
     typedef string Name;
 
     struct ExtDataConstraints {
-        @ext::exclusive_minimum(1)
-        @ext::exclusive_maximum(100)
+        @min(value = 1, bound = EXCLUSIVE)
+        @max(value = 100, bound = EXCLUSIVE)
         long temperature;
 
         @range(min = 10, max = 100)
@@ -53,7 +53,7 @@ module validation_annotations {
         @ext::min_items(2)
         sequence<unsigned short, 16> readings;
 
-        @ext::pattern_ecma262("^[0-9a-fA-F]+$")
+        @ext::pattern(value = "^[0-9a-fA-F]+$", kind = ECMA262)
         string checksum;
 
         Identifier symbol;

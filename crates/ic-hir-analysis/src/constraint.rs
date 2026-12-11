@@ -41,22 +41,34 @@ use crate::annotation::{annotation_argument, builtin_annotation_def};
 use crate::numeric::{coerce, integer_value};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PatternDialect {
+pub enum PatternKind {
     Ecma262,
     Python,
     Xsd,
 }
 
+impl PatternKind {
+    /// The enumerator spelling in `@ext::pattern`.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Ecma262 => "ECMA262",
+            Self::Python => "PYTHON",
+            Self::Xsd => "XSD",
+        }
+    }
+}
+
 /// The constraint a builtin annotation expresses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConstraintKind {
-    Lower { exclusive: bool },
-    Upper { exclusive: bool },
+    Lower,
+    Upper,
     Range,
     MinLength,
     MaxLength,
     MinItems,
-    Pattern(PatternDialect),
+    Pattern,
 }
 
 impl ConstraintKind {
@@ -64,17 +76,13 @@ impl ConstraintKind {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            Self::Lower { exclusive: false } => "min",
-            Self::Lower { exclusive: true } => "ext::exclusive_minimum",
-            Self::Upper { exclusive: false } => "max",
-            Self::Upper { exclusive: true } => "ext::exclusive_maximum",
+            Self::Lower => "min",
+            Self::Upper => "max",
             Self::Range => "range",
             Self::MinLength => "ext::min_length",
             Self::MaxLength => "ext::max_length",
             Self::MinItems => "ext::min_items",
-            Self::Pattern(PatternDialect::Ecma262) => "ext::pattern_ecma262",
-            Self::Pattern(PatternDialect::Python) => "ext::pattern_python",
-            Self::Pattern(PatternDialect::Xsd) => "ext::pattern_xsd",
+            Self::Pattern => "ext::pattern",
         }
     }
 
@@ -82,10 +90,8 @@ impl ConstraintKind {
     #[must_use]
     pub fn bound_source(self, argument: &str) -> Option<BoundSource> {
         Some(match (self, argument) {
-            (Self::Lower { exclusive: false }, "value") => BoundSource::Min,
-            (Self::Lower { exclusive: true }, "value") => BoundSource::ExclusiveMinimum,
-            (Self::Upper { exclusive: false }, "value") => BoundSource::Max,
-            (Self::Upper { exclusive: true }, "value") => BoundSource::ExclusiveMaximum,
+            (Self::Lower, "value") => BoundSource::Min,
+            (Self::Upper, "value") => BoundSource::Max,
             (Self::Range, "min") => BoundSource::RangeMin,
             (Self::Range, "max") => BoundSource::RangeMax,
             _ => return None,
@@ -94,7 +100,7 @@ impl ConstraintKind {
 
     #[must_use]
     pub fn is_numeric_bound(self) -> bool {
-        matches!(self, Self::Lower { .. } | Self::Upper { .. } | Self::Range)
+        matches!(self, Self::Lower | Self::Upper | Self::Range)
     }
 }
 
@@ -103,8 +109,6 @@ impl ConstraintKind {
 pub enum BoundSource {
     Min,
     Max,
-    ExclusiveMinimum,
-    ExclusiveMaximum,
     RangeMin,
     RangeMax,
 }
@@ -114,7 +118,12 @@ impl BoundSource {
     /// rounded to the bound that admits the same integers: inclusive lower and exclusive upper
     /// bounds round up, inclusive upper and exclusive lower bounds round down.
     #[must_use]
-    pub fn coerce(self, value: &Numeric, primitive: PrimitiveTy) -> Option<Numeric> {
+    pub fn coerce(
+        self,
+        value: &Numeric,
+        primitive: PrimitiveTy,
+        exclusive: bool,
+    ) -> Option<Numeric> {
         let fractional = match (value, primitive) {
             (_, PrimitiveTy::Float32 | PrimitiveTy::Float64 | PrimitiveTy::Float128) => None,
             (Numeric::Float(value), _) => Some(f64::from(*value)),
@@ -124,9 +133,11 @@ impl BoundSource {
         let Some(fractional) = fractional else {
             return coerce(value, primitive);
         };
-        let rounded = match self {
-            Self::Min | Self::RangeMin | Self::ExclusiveMaximum => fractional.ceil(),
-            Self::Max | Self::RangeMax | Self::ExclusiveMinimum => fractional.floor(),
+        let is_lower = matches!(self, Self::Min | Self::RangeMin);
+        let rounded = if is_lower == exclusive {
+            fractional.floor()
+        } else {
+            fractional.ceil()
         };
         coerce(&Numeric::Double(rounded), primitive)
     }
@@ -152,7 +163,7 @@ pub struct LengthLimit<'a> {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pattern<'a> {
-    pub dialect: PatternDialect,
+    pub kind: PatternKind,
     pub regex: &'a str,
     pub annotation: &'a Ann,
     /// `None` when declared on the target itself, otherwise the typedef it is inherited from.
@@ -171,7 +182,7 @@ pub struct Constraints<'a> {
     pub min_length: Option<LengthLimit<'a>>,
     pub max_length: Option<LengthLimit<'a>>,
     pub min_items: Option<LengthLimit<'a>>,
-    /// At most one pattern per dialect.
+    /// At most one pattern per kind.
     pub patterns: Vec<Pattern<'a>>,
 }
 
@@ -187,10 +198,8 @@ impl<'a> Constraints<'a> {
     }
 
     #[must_use]
-    pub fn pattern(&self, dialect: PatternDialect) -> Option<&Pattern<'a>> {
-        self.patterns
-            .iter()
-            .find(|pattern| pattern.dialect == dialect)
+    pub fn pattern(&self, kind: PatternKind) -> Option<&Pattern<'a>> {
+        self.patterns.iter().find(|pattern| pattern.kind == kind)
     }
 
     fn collect(ctx: &'a Context, annotations: &'a [Ann], origin: Option<&'a Def>) -> Self {
@@ -202,23 +211,29 @@ impl<'a> Constraints<'a> {
                 continue;
             };
             match kind {
-                ConstraintKind::Lower { exclusive } if constraints.lower.is_none() => {
-                    let source = if exclusive {
-                        BoundSource::ExclusiveMinimum
-                    } else {
-                        BoundSource::Min
-                    };
-                    constraints.lower =
-                        numeric_bound(ctx, annotation, "value", exclusive, source, origin);
+                ConstraintKind::Lower if constraints.lower.is_none() => {
+                    constraints.lower = is_exclusive_bound(ctx, annotation).and_then(|exclusive| {
+                        numeric_bound(
+                            ctx,
+                            annotation,
+                            "value",
+                            exclusive,
+                            BoundSource::Min,
+                            origin,
+                        )
+                    });
                 }
-                ConstraintKind::Upper { exclusive } if constraints.upper.is_none() => {
-                    let source = if exclusive {
-                        BoundSource::ExclusiveMaximum
-                    } else {
-                        BoundSource::Max
-                    };
-                    constraints.upper =
-                        numeric_bound(ctx, annotation, "value", exclusive, source, origin);
+                ConstraintKind::Upper if constraints.upper.is_none() => {
+                    constraints.upper = is_exclusive_bound(ctx, annotation).and_then(|exclusive| {
+                        numeric_bound(
+                            ctx,
+                            annotation,
+                            "value",
+                            exclusive,
+                            BoundSource::Max,
+                            origin,
+                        )
+                    });
                 }
                 ConstraintKind::Range if range.is_none() => range = Some(annotation),
                 ConstraintKind::MinLength if constraints.min_length.is_none() => {
@@ -230,8 +245,10 @@ impl<'a> Constraints<'a> {
                 ConstraintKind::MinItems if constraints.min_items.is_none() => {
                     constraints.min_items = length_limit(ctx, annotation, origin);
                 }
-                ConstraintKind::Pattern(dialect) if constraints.pattern(dialect).is_none() => {
-                    if let Some(pattern) = pattern(ctx, annotation, dialect, origin) {
+                ConstraintKind::Pattern => {
+                    if let Some(pattern) = pattern(ctx, annotation, origin)
+                        && constraints.pattern(pattern.kind).is_none()
+                    {
                         constraints.patterns.push(pattern);
                     }
                 }
@@ -259,7 +276,7 @@ impl<'a> Constraints<'a> {
         self.max_length = self.max_length.or(inherited.max_length);
         self.min_items = self.min_items.or(inherited.min_items);
         for pattern in inherited.patterns {
-            if self.pattern(pattern.dialect).is_none() {
+            if self.pattern(pattern.kind).is_none() {
                 self.patterns.push(pattern);
             }
         }
@@ -306,6 +323,37 @@ fn resolve_constant<'a>(ctx: &'a Context, value: &'a Numeric) -> Option<&'a Nume
     Some(value)
 }
 
+fn enumerator_ordinal(ctx: &Context, annotation: &Ann, argument: &str) -> Option<i128> {
+    let argument = annotation_argument(ctx, annotation, argument)?;
+    integer_value(resolve_constant(ctx, &argument.value)?)
+}
+
+/// Whether a `@min` or `@max` annotation excludes its value. `None` when the `bound` argument is
+/// not a `BoundKind` value.
+#[must_use]
+pub fn is_exclusive_bound(ctx: &Context, annotation: &Ann) -> Option<bool> {
+    if annotation_argument(ctx, annotation, "bound").is_none() {
+        return Some(false);
+    }
+    match enumerator_ordinal(ctx, annotation, "bound")? {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    }
+}
+
+/// The kind of an `@ext::pattern` annotation. `None` when the `kind` argument is absent or not
+/// a `PatternKind` value.
+#[must_use]
+pub fn pattern_kind(ctx: &Context, annotation: &Ann) -> Option<PatternKind> {
+    match enumerator_ordinal(ctx, annotation, "kind")? {
+        0 => Some(PatternKind::Ecma262),
+        1 => Some(PatternKind::Python),
+        2 => Some(PatternKind::Xsd),
+        _ => None,
+    }
+}
+
 fn length_limit<'a>(
     ctx: &Context,
     annotation: &'a Ann,
@@ -323,9 +371,9 @@ fn length_limit<'a>(
 fn pattern<'a>(
     ctx: &'a Context,
     annotation: &'a Ann,
-    dialect: PatternDialect,
     origin: Option<&'a Def>,
 ) -> Option<Pattern<'a>> {
+    let kind = pattern_kind(ctx, annotation)?;
     let argument = annotation_argument(ctx, annotation, "value")?;
     let (Numeric::String(regex) | Numeric::WString(regex)) =
         resolve_constant(ctx, &argument.value)?
@@ -333,7 +381,7 @@ fn pattern<'a>(
         return None;
     };
     Some(Pattern {
-        dialect,
+        kind,
         regex,
         annotation,
         origin,
@@ -347,17 +395,13 @@ pub fn constraint_kind_of_def(def: &Def) -> Option<ConstraintKind> {
         return None;
     }
     Some(match def.ident.name.as_str() {
-        "min" => ConstraintKind::Lower { exclusive: false },
-        "exclusive_minimum" => ConstraintKind::Lower { exclusive: true },
-        "max" => ConstraintKind::Upper { exclusive: false },
-        "exclusive_maximum" => ConstraintKind::Upper { exclusive: true },
+        "min" => ConstraintKind::Lower,
+        "max" => ConstraintKind::Upper,
         "range" => ConstraintKind::Range,
         "min_length" => ConstraintKind::MinLength,
         "max_length" => ConstraintKind::MaxLength,
         "min_items" => ConstraintKind::MinItems,
-        "pattern_ecma262" => ConstraintKind::Pattern(PatternDialect::Ecma262),
-        "pattern_python" => ConstraintKind::Pattern(PatternDialect::Python),
-        "pattern_xsd" => ConstraintKind::Pattern(PatternDialect::Xsd),
+        "pattern" => ConstraintKind::Pattern,
         _ => return None,
     })
 }

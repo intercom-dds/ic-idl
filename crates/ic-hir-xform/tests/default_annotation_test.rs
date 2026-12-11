@@ -259,7 +259,7 @@ fn exclusive_bounds_match_member_types() {
     let hir = parse_and_transform(
         r"
         struct Test {
-            @ext::exclusive_minimum(-12) @ext::exclusive_maximum(12) long long bounded;
+            @min(value = -12, bound = EXCLUSIVE) @max(value = 12, bound = EXCLUSIVE) long long bounded;
         };
         ",
     );
@@ -272,23 +272,15 @@ fn exclusive_bounds_match_member_types() {
     else {
         panic!("Expected struct")
     };
-    let minimum = builtin_annotation(
-        &hir.context,
-        &test.members[0].annotations,
-        "exclusive_minimum",
-    )
-    .unwrap();
-    let maximum = builtin_annotation(
-        &hir.context,
-        &test.members[0].annotations,
-        "exclusive_maximum",
-    )
-    .unwrap();
+    let minimum = builtin_annotation(&hir.context, &test.members[0].annotations, "min").unwrap();
+    let maximum = builtin_annotation(&hir.context, &test.members[0].annotations, "max").unwrap();
 
     assert_eq!(minimum.args[0].value, Numeric::Int64(-12));
     assert_eq!(maximum.args[0].value, Numeric::Int64(12));
     assert_eq!(minimum.args[0].ty, Some(test.members[0].ty.clone()));
     assert_eq!(maximum.args[0].ty, Some(test.members[0].ty.clone()));
+    assert!(matches!(minimum.args[1].value, Numeric::Const(_)));
+    assert_ne!(minimum.args[1].ty, Some(test.members[0].ty.clone()));
 }
 
 #[test]
@@ -591,7 +583,7 @@ fn fractional_integer_bounds_keep_admitted_values() {
         r"
         struct Test {
             @min(1.5) @max(-1.5) long inclusive;
-            @ext::exclusive_minimum(-3.5) @ext::exclusive_maximum(3.5) long exclusive;
+            @min(value = -3.5, bound = EXCLUSIVE) @max(value = 3.5, bound = EXCLUSIVE) long exclusive;
             @range(max = 3.5, min = 1.5) long named;
         };
         ",
@@ -609,7 +601,9 @@ fn fractional_integer_bounds_keep_admitted_values() {
         test.members[member]
             .annotations
             .iter()
-            .flat_map(|annotation| annotation.args.iter().map(|arg| arg.value.clone()))
+            .flat_map(|annotation| &annotation.args)
+            .filter(|arg| arg.ident.name != "bound")
+            .map(|arg| arg.value.clone())
             .collect::<Vec<_>>()
     };
     assert_eq!(values(0), [Numeric::Int32(2), Numeric::Int32(-2)]);
@@ -1098,10 +1092,10 @@ fn const_referencing_enum_unchanged() {
 #[test]
 fn constraint_queries_observe_coerced_bounds() {
     let idl = r"
-        @ext::exclusive_maximum(10) typedef double Ratio;
+        @max(value = 10, bound = EXCLUSIVE) typedef double Ratio;
 
         struct Test {
-            @ext::exclusive_minimum(1) Ratio value;
+            @min(value = 1, bound = EXCLUSIVE) Ratio value;
         };
     ";
     let hir = parse_and_transform(idl);

@@ -1,14 +1,13 @@
 ---
 source: crates/ic-lint/tests/range_bound.rs
-assertion_line: 709
 expression: test_lint_hir(source)
 ---
-⨯ range-bound: @ext::exclusive_minimum value (1) and @ext::exclusive_maximum value (1.0000000000000002) leave no valid values
+⨯ range-bound: @min value (1) and @max value (1.0000000000000002) leave no valid values
   @ test.idl:3:6
 
  2 │ struct Foo {
- 3 │     @ext::exclusive_minimum(1.0) @ext::exclusive_maximum(1.0000000000000002) double value;
-   │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ       ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ max value here
+ 3 │     @min(value = 1.0, bound = EXCLUSIVE) @max(value = 1.0000000000000002, bound = EXCLUSIVE) double value;
+   │      ˆˆˆ                                  ˆˆˆ max value here
    │      └─ min value here
  4 │ };
 

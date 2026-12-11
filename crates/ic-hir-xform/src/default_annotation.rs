@@ -127,11 +127,11 @@ impl DefaultAnnotation {
         &self,
         value: &Numeric,
         target_ty: &Ty,
-        source: Option<BoundSource>,
+        bound: Option<(BoundSource, bool)>,
     ) -> Option<Numeric> {
         match self.resolve_ty_kind(&target_ty.kind) {
-            TyKind::Primitive(primitive) => match source {
-                Some(source) => source.coerce(value, *primitive),
+            TyKind::Primitive(primitive) => match bound {
+                Some((source, exclusive)) => source.coerce(value, *primitive, exclusive),
                 None => coerce(value, *primitive),
             },
             TyKind::Adt(def_id) => self.coerce_int_to_enum(value, *def_id),
@@ -175,6 +175,16 @@ impl DefaultAnnotation {
         false
     }
 
+    fn is_exclusive(&self, value: &Numeric) -> bool {
+        match value {
+            Numeric::Const(const_id) => self
+                .const_values
+                .get(const_id)
+                .is_some_and(|value| self.is_exclusive(value)),
+            value => integer_value(value) == Some(1),
+        }
+    }
+
     fn process_annotations(&self, annotations: &mut [Ann], ty: &Ty) {
         for annotation in annotations {
             let Some(value_annotation) = annotation
@@ -185,17 +195,30 @@ impl DefaultAnnotation {
             };
 
             let mut positional = value_annotation.params.iter();
-            for arg in &mut annotation.args {
-                let name = if arg.ident.name.is_empty() {
-                    positional.next().map(String::as_str)
-                } else {
-                    Some(arg.ident.name.as_str())
-                };
-                let source = value_annotation
-                    .bound
-                    .zip(name)
-                    .and_then(|(kind, name)| kind.bound_source(name));
-                if let Some(coerced) = self.coerce_numeric(&arg.value, ty, source) {
+            let mut exclusive = false;
+            let sources: Vec<Option<BoundSource>> = annotation
+                .args
+                .iter()
+                .map(|arg| {
+                    let name = if arg.ident.name.is_empty() {
+                        positional.next().map(String::as_str)
+                    } else {
+                        Some(arg.ident.name.as_str())
+                    };
+                    exclusive |= name == Some("bound") && self.is_exclusive(&arg.value);
+                    value_annotation
+                        .bound
+                        .zip(name)
+                        .and_then(|(kind, name)| kind.bound_source(name))
+                })
+                .collect();
+
+            for (arg, source) in annotation.args.iter_mut().zip(sources) {
+                if value_annotation.bound.is_some() && source.is_none() {
+                    continue;
+                }
+                let bound = source.map(|source| (source, exclusive));
+                if let Some(coerced) = self.coerce_numeric(&arg.value, ty, bound) {
                     arg.value = coerced;
                     arg.ty = Some(ty.clone());
                 }

@@ -59,7 +59,8 @@ pub fn transform(mut hir: ResolvedGraph, maps: &[ModuleMap]) -> ResolvedGraph {
         for module_id in matches {
             let def = hir.context.definitions.get(module_id);
             let span = def.span;
-            let flags = DefFlags::IS_SYNTHESIZED | (def.flags & DefFlags::IS_INCLUDED);
+            let flags = DefFlags::IS_SYNTHESIZED
+                | (def.flags & (DefFlags::IS_INCLUDED | DefFlags::IS_BUILTIN));
             let old_parent = def.parent;
             let position = root_position(&hir, module_id);
             let target = synthesize_chain(&mut hir, chain, span, flags, position);
@@ -86,9 +87,14 @@ pub fn transform(mut hir: ResolvedGraph, maps: &[ModuleMap]) -> ResolvedGraph {
 }
 
 fn find_modules(hir: &ResolvedGraph, path: &[String]) -> Vec<DefId> {
-    let mut candidates = hir.order.clone();
-    let mut matched = Vec::new();
+    let mut candidates: Vec<_> = hir
+        .order
+        .iter()
+        .chain(&hir.builtin_order)
+        .copied()
+        .collect();
 
+    let mut matched = vec![];
     for (index, segment) in path.iter().enumerate() {
         matched = candidates
             .iter()
@@ -116,7 +122,19 @@ fn root_position(hir: &ResolvedGraph, id: DefId) -> Option<usize> {
         root = parent;
     }
 
-    hir.order.iter().position(|&def| def == root)
+    let roots = if hir
+        .context
+        .definitions
+        .get(root)
+        .flags
+        .contains(DefFlags::IS_BUILTIN)
+    {
+        &hir.builtin_order
+    } else {
+        &hir.order
+    };
+
+    roots.iter().position(|&def| def == root)
 }
 
 fn synthesize_chain(
@@ -158,7 +176,7 @@ fn synthesize_chain(
 fn hoist(hir: &mut ResolvedGraph, id: DefId) {
     let parent = hir.context.definitions.get(id).parent;
 
-    let Some(siblings) = siblings_mut(hir, parent) else {
+    let Some(siblings) = siblings_mut(hir, parent, id) else {
         return;
     };
 
@@ -178,7 +196,7 @@ fn hoist(hir: &mut ResolvedGraph, id: DefId) {
 
     hir.context.definitions.get_mut(id).parent = None;
 
-    if let Some(siblings) = siblings_mut(hir, parent) {
+    if let Some(siblings) = siblings_mut(hir, parent, id) {
         siblings.splice(position..=position, contents);
     }
 }

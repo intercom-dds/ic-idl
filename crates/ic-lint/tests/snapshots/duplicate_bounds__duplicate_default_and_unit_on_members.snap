@@ -1,0 +1,87 @@
+---
+source: crates/ic-lint/tests/duplicate_bounds.rs
+expression: test_lint_hir(source)
+---
+⨯ duplicate-bounds: @default is already defined on typedef `Base`
+  @ test.idl:5:6
+
+ 2 │ @default(1) @unit("m") typedef long Base;
+   │  ˆˆˆˆˆˆˆ @default already defined on `Base`
+ 3 │ typedef Base Intermediate;
+ 4 │ struct Struct {
+ 5 │     @default(2) @unit("cm") Intermediate value;
+   │      ˆˆˆˆˆˆˆ @default on member
+ 6 │ };
+
+  ? remove @default from either the member or the typedef
+
+⨯ duplicate-bounds: @unit is already defined on typedef `Base`
+  @ test.idl:5:18
+
+ 2 │ @default(1) @unit("m") typedef long Base;
+   │              ˆˆˆˆ @unit already defined on `Base`
+ 3 │ typedef Base Intermediate;
+ 4 │ struct Struct {
+ 5 │     @default(2) @unit("cm") Intermediate value;
+   │                  ˆˆˆˆ @unit on member
+ 6 │ };
+
+  ? remove @unit from either the member or the typedef
+
+⨯ duplicate-bounds: @default is already defined on typedef `Base`
+  @ test.idl:10:10
+
+  8 │ union Union switch (long) {
+  9 │     case 0:
+ 10 │         @default(2) @unit("cm") Intermediate value;
+    │          ˆˆˆˆˆˆˆ @default on variant
+ 11 │ };
+  2 │ @default(1) @unit("m") typedef long Base;
+    │  ˆˆˆˆˆˆˆ @default already defined on `Base`
+  3 │ typedef Base Intermediate;
+  4 │ struct Struct {
+
+  ? remove @default from either the variant or the typedef
+
+⨯ duplicate-bounds: @unit is already defined on typedef `Base`
+  @ test.idl:10:22
+
+  8 │ union Union switch (long) {
+  9 │     case 0:
+ 10 │         @default(2) @unit("cm") Intermediate value;
+    │                      ˆˆˆˆ @unit on variant
+ 11 │ };
+  2 │ @default(1) @unit("m") typedef long Base;
+    │              ˆˆˆˆ @unit already defined on `Base`
+  3 │ typedef Base Intermediate;
+  4 │ struct Struct {
+
+  ? remove @unit from either the variant or the typedef
+
+⨯ duplicate-bounds: @default is already defined on typedef `Base`
+  @ test.idl:14:6
+
+ 13 │ @annotation Custom {
+ 14 │     @default(2) @unit("cm") Intermediate value;
+    │      ˆˆˆˆˆˆˆ @default on annotation member
+ 15 │ };
+  2 │ @default(1) @unit("m") typedef long Base;
+    │  ˆˆˆˆˆˆˆ @default already defined on `Base`
+  3 │ typedef Base Intermediate;
+  4 │ struct Struct {
+
+  ? remove @default from either the annotation member or the typedef
+
+⨯ duplicate-bounds: @unit is already defined on typedef `Base`
+  @ test.idl:14:18
+
+ 13 │ @annotation Custom {
+ 14 │     @default(2) @unit("cm") Intermediate value;
+    │                  ˆˆˆˆ @unit on annotation member
+ 15 │ };
+  2 │ @default(1) @unit("m") typedef long Base;
+    │              ˆˆˆˆ @unit already defined on `Base`
+  3 │ typedef Base Intermediate;
+  4 │ struct Struct {
+
+  ? remove @unit from either the annotation member or the typedef

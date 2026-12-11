@@ -146,3 +146,28 @@ module union_types {
         boolean other;
     };
 };
+
+module UnionEvolution {
+    @appendable
+    union UnionGen1 switch(long) {
+        case 1: long int_val;
+    };
+
+    @appendable
+    union UnionGen2 switch(long) {
+        case 1: long int_val;
+        case 2: long long long_val;
+    };
+
+    @appendable
+    struct WithUnionGen1 {
+        UnionGen1 choice;
+        long after;
+    };
+
+    @appendable
+    struct WithUnionGen2 {
+        UnionGen2 choice;
+        long after;
+    };
+};

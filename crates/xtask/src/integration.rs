@@ -95,7 +95,10 @@ fn run_cmake_tests(source_dir: &Path, build_dir: &Path, idl_compiler: &Path) {
     cmd.current_dir(source_dir)
         .args(["-S", ".", "-B"])
         .arg(build_dir)
-        .arg(format!("-DIC_IDL_EXECUTABLE={}", idl_compiler.display()));
+        .arg(format!(
+            "-DIC_IDL_EXECUTABLE:FILEPATH={}",
+            idl_compiler.display()
+        ));
     run_command(cmd, "cmake");
 
     let mut cmd = Command::new("cmake");

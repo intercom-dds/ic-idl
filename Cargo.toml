@@ -72,9 +72,9 @@ authors = ["KONGSBERG <DDS-InterCOM@kda.kongsberg.com>"]
 
 [workspace.dependencies]
 criterion = "0.8"
-proc-macro2 = "1.0.106"
-quote = "1.0.45"
-syn = "3.0.3"
+proc-macro2 = "1.0.107"
+quote = "1.0.47"
+syn = "3.0.10"
 tracing = "0.1.44"
 intercom-cts = { path = "runtime/rust/intercom-cts", features = ["derive"] }
 

@@ -38,6 +38,52 @@ module serialization_types {
         long number;
     };
 
+    @appendable
+    struct NewInner {
+        uint32 known;
+        uint32 added;
+    };
+
+    @appendable
+    struct OldInner {
+        uint32 known;
+    };
+
+    @final
+    struct NewOuter {
+        NewInner inner;
+        uint32 tail;
+    };
+
+    @final
+    struct OldOuter {
+        OldInner inner;
+        uint32 tail;
+    };
+
+    @mutable
+    struct MutableSub1 {
+        string value;
+    };
+
+    @mutable
+    struct MutableSub2 {
+        string value;
+        string new_value;
+    };
+
+    struct Gen1 {
+        @key int64 key;
+        MutableSub1 sub_msg;
+        string value;
+    };
+
+    struct Gen2 {
+        @key int64 key;
+        MutableSub2 sub_msg;
+        string value;
+    };
+
     typedef map<short, string, 5> ShortStringMap5;
 
     struct MyMap5 {

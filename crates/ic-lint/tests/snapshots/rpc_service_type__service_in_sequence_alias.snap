@@ -1,0 +1,11 @@
+---
+source: crates/ic-lint/tests/rpc_service_type.rs
+expression: test_lint_hir(source)
+---
+⨯ rpc-service-type: `@DDSService` interface `Svc` is used as a type
+  @ test.idl:5:18
+
+ 3 │ interface Svc {};
+ 4 │ 
+ 5 │ typedef sequence<Svc> Services;
+   │                  ˆˆˆ used here

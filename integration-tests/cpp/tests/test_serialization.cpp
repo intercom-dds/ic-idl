@@ -152,7 +152,8 @@ TEST_CASE("stream_insertion_debug" * doctest::test_suite("serialization")) {
 
     union_types::IntOrString value;
     value.str_val("quote\" backslash\\");
-    CHECK(print(value) == R"(IntOrString { _d: 2, str_val: "quote\" backslash\\" })");
+    const auto expected = R"(IntOrString { _d: 2, str_val: "quote\" backslash\\" })";
+    CHECK(print(value) == expected);
     CHECK(
         print(valuetype_types::SimpleValue(42, "answer")) ==
         R"(SimpleValue { id: 42, name: "answer" })"
@@ -590,6 +591,50 @@ TEST_CASE("map_union_type_info" * doctest::test_suite("serialization")) {
     CHECK(map->kind == ic_cts::dcps::xtypes::TK_MAP);
     CHECK(map->key_type->kind == ic_cts::dcps::xtypes::TK_INT32);
     CHECK(map->element_type == &ic_cts::TypeTraits<serialization_types::MapValue>::type_info);
+}
+
+TEST_CASE("xcdr1_nested_mutable_old_to_new" * doctest::test_suite("serialization")) {
+    const serialization_types::Gen1 source{42, serialization_types::MutableSub1{"inner"}, "outer"};
+    const auto encoding = ic_cts::CDR_XCDR1 | ic_cts::CDR_LITTLE_ENDIAN;
+    ic_cts::Buffer buffer;
+    ic_cts::marshal_cdr(buffer, encoding, source);
+
+    serialization_types::Gen2 decoded;
+    ic_cts::unmarshal_cdr(buffer, encoding, decoded);
+    CHECK(decoded.key == source.key);
+    CHECK(decoded.sub_msg.value == source.sub_msg.value);
+    CHECK(decoded.sub_msg.new_value.empty());
+    CHECK(decoded.value == source.value);
+}
+
+TEST_CASE("xcdr1_nested_mutable_new_to_old" * doctest::test_suite("serialization")) {
+    const serialization_types::Gen2 source{42, serialization_types::MutableSub2{"inner", "added"}, "outer"};
+    const auto encoding = ic_cts::CDR_XCDR1 | ic_cts::CDR_LITTLE_ENDIAN;
+    ic_cts::Buffer buffer;
+    ic_cts::marshal_cdr(buffer, encoding, source);
+
+    serialization_types::Gen1 decoded;
+    ic_cts::unmarshal_cdr(buffer, encoding, decoded);
+    CHECK(decoded.key == source.key);
+    CHECK(decoded.sub_msg.value == source.sub_msg.value);
+    CHECK(decoded.value == source.value);
+}
+
+TEST_CASE("xcdr2_nested_appendable_preserves_tail" * doctest::test_suite("serialization")) {
+    const serialization_types::NewOuter source{serialization_types::NewInner{17, 5678}, 1234};
+    const auto encoding = ic_cts::CDR_XCDR2 | ic_cts::CDR_LITTLE_ENDIAN;
+    ic_cts::Buffer buffer;
+    ic_cts::marshal_cdr(buffer, encoding, source);
+
+    const std::vector<uint8_t> expected = {
+        8, 0, 0, 0, 17, 0, 0, 0, 0x2e, 0x16, 0, 0, 0xd2, 4, 0, 0
+    };
+    REQUIRE(std::vector<uint8_t>(buffer.begin(), buffer.end()) == expected);
+
+    serialization_types::OldOuter decoded;
+    ic_cts::unmarshal_cdr(buffer, encoding, decoded);
+    CHECK(decoded.inner.known == 17);
+    CHECK(decoded.tail == 1234);
 }
 
 TEST_CASE("bounded_map_cdr_dheader" * doctest::test_suite("serialization")) {

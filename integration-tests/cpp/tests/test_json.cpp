@@ -161,11 +161,22 @@ TEST_CASE("parse_integer_out_of_range" * doctest::test_suite("json")) {
     CHECK_THROWS_WITH_AS(
         Json::parse("18446744073709551616"), "Failed to read integer value", std::runtime_error
     );
+    CHECK_THROWS_WITH_AS(
+        Json::parse("-9223372036854775809"), "Failed to read integer value", std::runtime_error
+    );
 }
 
 TEST_CASE("parse_integer_limits" * doctest::test_suite("json")) {
     CHECK(Json::parse("9223372036854775807").get<int64_t>() == INT64_MAX);
     CHECK(Json::parse("-9223372036854775808").get<int64_t>() == INT64_MIN);
+}
+
+TEST_CASE("parse_unsigned_integer_limits" * doctest::test_suite("json")) {
+    uint64_t value = 0;
+    REQUIRE(ic_cts::JsonNode::from_data("18446744073709551615").get_integer(value));
+    CHECK(value == UINT64_MAX);
+    CHECK_FALSE(ic_cts::JsonNode::from_data("18446744073709551616").get_integer(value));
+    CHECK_FALSE(ic_cts::JsonNode::from_data("-1").get_integer(value));
 }
 
 TEST_CASE("extract_over_existing" * doctest::test_suite("json")) {

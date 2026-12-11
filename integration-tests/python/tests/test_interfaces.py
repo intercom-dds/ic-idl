@@ -84,6 +84,28 @@ def test_interface_method_signature_with_params(
     assert sig.return_annotation == "int"
 
 
+def test_interface_method_with_out_params(
+    generated_modules: dict[str, ModuleType],
+) -> None:
+    iface = generated_modules["interface_types"]
+    assert (
+        inspect.signature(iface.WithOutParams.get_values).return_annotation
+        == "tuple[int, int]"
+    )
+    assert (
+        inspect.signature(iface.WithOutParams.swap).return_annotation
+        == "tuple[int, int]"
+    )
+    assert (
+        inspect.signature(iface.WithOutParams.process).return_annotation
+        == "tuple[int, str]"
+    )
+    assert (
+        inspect.signature(iface.WithOutParams.mixed_params).return_annotation
+        == "tuple[int, bool]"
+    )
+
+
 def test_interface_method_return_types(
     generated_modules: dict[str, ModuleType],
 ) -> None:
@@ -206,3 +228,5 @@ def test_combined_features_interface(
     assert issubclass(iface.CombinedFeatures, abc.ABC)
     assert hasattr(iface.CombinedFeatures, "do_work")
     assert hasattr(iface.CombinedFeatures, "update")
+    assert inspect.signature(iface.CombinedFeatures.do_work).return_annotation == "int"
+    assert inspect.signature(iface.CombinedFeatures.update).return_annotation == "int"

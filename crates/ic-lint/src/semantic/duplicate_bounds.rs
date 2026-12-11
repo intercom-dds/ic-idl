@@ -27,8 +27,9 @@
 
 use ic_diagnostic::{Label, error_span};
 use ic_hir::ResolvedGraph;
-use ic_hir::hir::{Ann, AnnParam, Def, DefKind, Member, Variant};
+use ic_hir::hir::{Ann, AnnParam, Def, DefKind, Member, Ty, TyKind, UnionTy, Variant};
 use ic_hir::visit::Visitor;
+use ic_hir_analysis::annotation::{builtin_annotation, default_annotation};
 use ic_hir_analysis::constraint::{
     ConstraintKind, ConstraintTarget, constraint_chain, constraint_kind,
 };
@@ -50,7 +51,7 @@ impl<'a> Lint<'a> for DuplicateBounds<'a> {
     }
 
     fn description() -> &'static str {
-        "detects duplicate @min, @max, or @range annotations across typedef chains"
+        "detects duplicate @min, @max, @range, @default, or @unit annotations across typedef chains"
     }
 
     fn check_hir(ctx: &'a LintCtx<'_>, hir: &ResolvedGraph) {
@@ -88,7 +89,53 @@ impl<'a> BoundAnnotations<'a> {
     }
 }
 
+#[derive(Default)]
+struct ValueAnnotations<'a> {
+    default: Option<&'a Ann>,
+    unit: Option<&'a Ann>,
+}
+
+impl<'a> ValueAnnotations<'a> {
+    fn collect(ctx: &ic_hir::Context, annotations: &'a [Ann]) -> Self {
+        Self {
+            default: builtin_annotation(ctx, annotations, "default"),
+            unit: builtin_annotation(ctx, annotations, "unit"),
+        }
+    }
+}
+
 impl DuplicateBounds<'_> {
+    fn check_default_and_unit(&self, annotations: &[Ann], ty: &Ty, location: &str) {
+        let local = ValueAnnotations::collect(&self.hir.context, annotations);
+        self.check_inherited_values(&local, ty, location);
+    }
+
+    fn check_inherited_values(&self, local: &ValueAnnotations<'_>, ty: &Ty, location: &str) {
+        if local.default.is_none() && local.unit.is_none() {
+            return;
+        }
+
+        let mut ty = ty;
+        while let TyKind::Adt(def_id) = ty.kind {
+            let def = self.hir.context.type_of(def_id);
+            let DefKind::Alias(alias) = &def.kind else {
+                break;
+            };
+            let inherited = ValueAnnotations::collect(&self.hir.context, &def.annotations);
+
+            for (name, local_ann, typedef_ann) in [
+                ("@default", local.default, inherited.default),
+                ("@unit", local.unit, inherited.unit),
+            ] {
+                if let (Some(local_ann), Some(typedef_ann)) = (local_ann, typedef_ann) {
+                    self.report_duplicate(name, local_ann, typedef_ann, &def.ident.name, location);
+                }
+            }
+
+            ty = &alias.ty;
+        }
+    }
+
     fn kind(&self, annotation: &Ann) -> Option<ConstraintKind> {
         constraint_kind(&self.hir.context, annotation)
     }
@@ -252,19 +299,32 @@ impl<'a> Visitor<'a> for DuplicateBounds<'a> {
 
     fn visit_member(&mut self, member: &'a Member) {
         self.check_bounds(member, "member");
+        self.check_default_and_unit(&member.annotations, &member.ty, "member");
+    }
+
+    fn visit_union(&mut self, _def: &'a Def, data: &'a UnionTy) {
+        let local = ValueAnnotations {
+            default: default_annotation(&self.hir.context, &data.disc),
+            unit: None,
+        };
+        self.check_inherited_values(&local, &data.disc.ty, "discriminator");
+        ic_hir::visit::walk_union(self, data);
     }
 
     fn visit_ann_param(&mut self, param: &'a AnnParam) {
         self.check_bounds(param, "annotation member");
+        self.check_default_and_unit(&param.annotations, &param.ty, "annotation member");
     }
 
     fn visit_variant(&mut self, variant: &'a Variant) {
         self.check_bounds(variant, "variant");
+        self.check_default_and_unit(&variant.annotations, &variant.ty, "variant");
     }
 
     fn visit_def(&mut self, def: &'a Def) {
-        if matches!(def.kind, DefKind::Alias(_)) {
+        if let DefKind::Alias(alias) = &def.kind {
             self.check_bounds(def, "typedef");
+            self.check_default_and_unit(&def.annotations, &alias.ty, "typedef");
         }
         ic_hir::visit::walk_def(self, def);
     }

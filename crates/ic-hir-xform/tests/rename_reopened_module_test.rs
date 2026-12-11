@@ -209,3 +209,37 @@ fn test_module_with_similar_name_not_blocked() {
         "Should have one 'a_' module (from A__)"
     );
 }
+
+#[test]
+fn reopened_module_collision() {
+    let idl = r"
+        module M {
+            struct foo_bar {};
+        };
+
+        module M {
+            struct FooBar {};
+        };
+    ";
+
+    let hir = common::parse_and_resolve(idl);
+    let target = Target {
+        convention: Convention {
+            struct_type: Some(Case::Pascal),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let transformed = rename::transform(hir, &target);
+    let mut struct_names: Vec<_> = transformed
+        .context
+        .definitions
+        .iter()
+        .filter(|(_, def)| matches!(def.kind, DefKind::Struct(_)))
+        .map(|(_, def)| def.ident.name.clone())
+        .collect();
+
+    struct_names.sort();
+    assert_eq!(struct_names, ["FooBar", "FooBar_"]);
+}

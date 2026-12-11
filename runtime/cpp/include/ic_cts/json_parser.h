@@ -233,7 +233,8 @@ class JsonNode {
 
         T limit = negative ? (std::numeric_limits<T>::min)() : (std::numeric_limits<T>::max)();
         T limit_tens = static_cast<T>(limit / 10);
-        T limit_digit = negative ? static_cast<T>(-(limit % 10)) : static_cast<T>(limit % 10);
+        const int remainder = static_cast<int>(limit % 10);
+        T limit_digit = static_cast<T>(negative ? -remainder : remainder);
 
         for (size_t i = 1; i < m_data.length(); ++i) {
             T digit = static_cast<T>(m_data.str()[i] - '0');

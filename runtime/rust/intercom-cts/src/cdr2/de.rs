@@ -253,7 +253,6 @@ impl<'r, 'de, E: Endian> Deserializer<'de> for &'r mut Xcdr2Reader<'de, E> {
     fn decode_union(self, info: &TypeInfo<'_>) -> Result<Self::Union, Self::Error> {
         let is_mutable = info.is_mutable();
         let is_appendable = info.is_appendable();
-        let _type_start = self.buf.pos();
 
         // APPENDABLE/MUTABLE unions have a DHEADER at the start
         let dheader_end = if is_appendable || is_mutable {
@@ -588,6 +587,12 @@ impl<'de, E: Endian> StructDeserializer<'de> for Xcdr2StructDeserializer<'_, 'de
     }
 
     fn end(self) -> Result<Self::Ok, Self::Error> {
+        if let Some(end) = self.dheader_end
+            && self.reader.buf.pos() < end
+        {
+            self.reader.buf.set_pos(end)?;
+        }
+
         Ok(())
     }
 }
@@ -671,6 +676,10 @@ impl<'de, E: Endian> UnionDeserializer<'de> for Xcdr2UnionDeserializer<'_, 'de, 
                         }
                     }
                     value.unmarshal_mut(&mut *self.reader)?;
+                    if self.reader.buf.pos() > dheader_end {
+                        return Err(Error::InvalidLen);
+                    }
+
                     return Ok(());
                 }
 
@@ -717,8 +726,26 @@ impl<'de, E: Endian> UnionDeserializer<'de> for Xcdr2UnionDeserializer<'_, 'de, 
                 self.reader.buf.set_pos(end_pos)?;
             }
 
+            if let Some(end) = self.dheader_end
+                && self.reader.buf.pos() > end
+            {
+                return Err(Error::InvalidLen);
+            }
+
             Ok(())
         }
+    }
+
+    fn decode_null(self) -> Result<Self::Ok, Self::Error> {
+        if let Some(end) = self.dheader_end {
+            if self.reader.buf.pos() > end {
+                return Err(Error::InvalidLen);
+            }
+
+            self.reader.buf.set_pos(end)?;
+        }
+
+        Ok(())
     }
 }
 

@@ -130,6 +130,7 @@ add_executable(cpp_integration_tests
     tests/test_strings.cpp
     tests/test_structs.cpp
     tests/test_typedefs.cpp
+    tests/test_typetraits.cpp
     tests/test_unions.cpp
     tests/test_valuetypes.cpp
 )

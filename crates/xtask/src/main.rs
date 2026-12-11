@@ -67,7 +67,7 @@ fn idl_compiler(workspace_root: &Path, explicit: Option<String>) -> PathBuf {
         std::process::exit(1);
     }
 
-    path.canonicalize().unwrap()
+    std::path::absolute(path).unwrap()
 }
 
 /// Polyfill for building and releasing ic-idl

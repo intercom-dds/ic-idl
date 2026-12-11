@@ -368,6 +368,7 @@ impl CppGen<'_> {
                     DefKind::Struct(_)
                     | DefKind::Valuetype(_)
                     | DefKind::Union(_)
+                    | DefKind::Except(_)
                     | DefKind::Alias(_) => {
                         let type_name = self.cpp_type(ty, relative_def);
                         format!("{type_name}{{}}")
@@ -866,7 +867,7 @@ impl CppGen<'_> {
         w!(w, "serializer.io(a_info->members[0], discr);\n");
 
         self.emit_union_switch(w, union_ty, "discr", |w, variant| {
-            w!(w, "if (Archive::IS_READER) {\n");
+            w!(w, "if constexpr (Archive::IS_READER) {\n");
             w!(w, "a_value._d(discr);\n");
             w!(w, "}\n");
 

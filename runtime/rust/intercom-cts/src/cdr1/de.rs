@@ -537,6 +537,12 @@ impl<'a, E: Endian> UnionDeserializer<'a> for &mut CdrReader<'_, E> {
         self.end_type()?;
         Ok(self)
     }
+
+    #[inline]
+    fn decode_null(self) -> Result<Self::Ok, Self::Error> {
+        self.end_type()?;
+        Ok(self)
+    }
 }
 
 impl<E: Endian> EnumDeserializer for &mut CdrReader<'_, E> {

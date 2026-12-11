@@ -192,14 +192,19 @@ impl CompileDiagnostics {
 pub struct Compiler {
     options: CompilerOptions,
     source_map: SourceMap,
+    builtins: Vec<FileId>,
 }
 
 impl Compiler {
     /// Create a new compiler with the given options.
     pub fn new(options: CompilerOptions) -> Self {
+        let mut source_map = SourceMap::default();
+        let annotations = source_map.embed_with_name("<builtin-annotations>", DEFAULT_ANNOTATIONS);
+
         Self {
             options,
-            source_map: SourceMap::default(),
+            source_map,
+            builtins: vec![annotations],
         }
     }
 
@@ -237,6 +242,12 @@ impl Compiler {
         self
     }
 
+    pub fn add_builtin(&mut self, name: &str, source: &str) -> &mut Self {
+        let file_id = self.source_map.embed_with_name(name, source);
+        self.builtins.push(file_id);
+        self
+    }
+
     /// Create preprocessor arguments from options.
     pub fn proc_args(&self) -> ProcArgs {
         let defines = self.options.define.iter().map(|v| {
@@ -262,17 +273,19 @@ impl Compiler {
     /// Panics if the built-in annotations file fails to parse. This should never
     /// happen in practice as the built-in annotations are embedded in the binary.
     pub fn compile(&mut self) -> Result<(hir::ResolvedGraph, CompileDiagnostics), CompileError> {
-        let builtin_file_id = self
-            .source_map
-            .embed_with_name("<builtin-annotations>", DEFAULT_ANNOTATIONS);
-        let builtin_parsed =
-            parse::from_file(builtin_file_id, ProcArgs::default(), &mut self.source_map);
+        let mut builtin_tree = vec![];
+        for &file_id in &self.builtins {
+            let parsed = parse::from_file(file_id, ProcArgs::default(), &mut self.source_map);
 
-        assert!(
-            builtin_parsed.errors.is_empty(),
-            "Failed to parse built-in annotations: {:?}",
-            builtin_parsed.errors
-        );
+            assert!(
+                parsed.errors.is_empty(),
+                "Failed to parse built-in `{}`: {:?}",
+                self.source_map.name(file_id).display(),
+                parsed.errors
+            );
+
+            builtin_tree.extend(parsed.tree);
+        }
 
         // Compile each file to a separate HIR
         let mut file_ids = Vec::new();
@@ -288,7 +301,7 @@ impl Compiler {
             let _parse_span = info_span!("parse", files = file_count).entered();
 
             for file in &self.options.files.clone() {
-                match self.compile_file(file, true, &builtin_parsed.tree) {
+                match self.compile_file(file, true, &builtin_tree) {
                     Ok((file_id, hir, diag)) => {
                         file_ids.push(file_id);
                         hirs.push(hir);

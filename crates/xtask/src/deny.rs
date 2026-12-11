@@ -63,9 +63,14 @@ pub fn check() {
     }
 
     let config_path = git_root().join("ci/deny.toml");
-    Command::new("cargo")
-        .args(["deny", "--all-features", "check", "--config"])
+    let status = Command::new("cargo")
+        .args(["deny", "--all-features", "--config"])
         .arg(&config_path)
+        .arg("check")
         .status()
         .expect("failed to run cargo-deny");
+
+    if !status.success() {
+        std::process::exit(status.code().unwrap_or(1));
+    }
 }

@@ -25,6 +25,11 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+use intercom_cts::{cdr1, cdr2};
+
+use crate::serialization_types::{
+    Gen1, Gen2, MutableSub1, MutableSub2, NewInner, NewOuter, OldOuter,
+};
 use crate::struct_types;
 
 #[test]
@@ -74,6 +79,58 @@ fn nested_struct() {
     assert_eq!(rect.top_left.y, 0);
     assert_eq!(rect.bottom_right.x, 100);
     assert_eq!(rect.bottom_right.y, 100);
+}
+
+#[test]
+fn xcdr1_nested_mutable_gen2_to_gen1_skips_added_member() {
+    let source = Gen2 {
+        key: -12345678901,
+        sub_msg: MutableSub2 {
+            value: "inner".into(),
+            new_value: "added".into(),
+        },
+        value: "outer".into(),
+    };
+    let bytes = cdr1::to_le_bytes(&source).unwrap();
+    let decoded: Gen1 = cdr1::from_le_bytes(&bytes).unwrap();
+
+    assert_eq!(decoded.key, source.key);
+    assert_eq!(decoded.sub_msg.value, source.sub_msg.value);
+    assert_eq!(decoded.value, source.value);
+}
+
+#[test]
+fn xcdr1_nested_mutable_gen1_to_gen2_defaults_added_member() {
+    let source = Gen1 {
+        key: -12345678901,
+        sub_msg: MutableSub1 {
+            value: "inner".into(),
+        },
+        value: "outer".into(),
+    };
+    let bytes = cdr1::to_le_bytes(&source).unwrap();
+    let decoded: Gen2 = cdr1::from_le_bytes(&bytes).unwrap();
+
+    assert_eq!(decoded.key, source.key);
+    assert_eq!(decoded.sub_msg.value, source.sub_msg.value);
+    assert_eq!(decoded.sub_msg.new_value, "");
+    assert_eq!(decoded.value, source.value);
+}
+
+#[test]
+fn xcdr2_nested_appendable_preserves_tail() {
+    let value = NewOuter {
+        inner: NewInner {
+            known: 17,
+            added: 5678,
+        },
+        tail: 1234,
+    };
+    let bytes = cdr2::to_le_bytes(&value).unwrap();
+    let decoded: OldOuter = cdr2::from_le_bytes(&bytes).unwrap();
+
+    assert_eq!(decoded.inner.known, 17);
+    assert_eq!(decoded.tail, 1234);
 }
 
 #[test]

@@ -28,7 +28,7 @@
 use std::collections::HashSet;
 
 use ic_hir::ResolvedGraph;
-use ic_hir::hir::{DefId, DefKind};
+use ic_hir::hir::{DefFlags, DefId, DefKind};
 use ic_vfs::FileId;
 
 pub fn collect_def_dependencies(
@@ -49,7 +49,7 @@ pub fn collect_def_dependencies(
     for dep_id in hir.context.deps(def_id) {
         let dep_def = hir.context.definitions.get(dep_id);
         let dep_file = dep_def.ident.span.start.file_id;
-        if dep_file != current_file {
+        if dep_file != current_file && !dep_def.flags.contains(DefFlags::IS_BUILTIN) {
             file_deps.insert(dep_file);
         }
     }

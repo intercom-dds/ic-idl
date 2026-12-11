@@ -1,4 +1,4 @@
-// Copyright 2025 KONGSBERG
+// Copyright 2026 KONGSBERG
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are met:
@@ -25,23 +25,22 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-use ic_diagnostic::{Label, error_span};
+use ic_diagnostic::Label;
 use ic_hir::ResolvedGraph;
-use ic_hir::hir::{Def, StructTy};
+use ic_hir::hir::{AliasTy, Def, Ty, TyKind};
 use ic_hir::visit::Visitor;
-use ic_hir_analysis::annotation::key_annotation;
+use ic_hir_analysis::annotation::is_rpc_service;
 
 use crate::{Category, Lint, LintCtx};
 
-/// Enforces that derived structs (structs with inheritance) may not define @key fields
-pub struct DerivedStructKey<'a> {
+pub struct RpcServiceType<'a> {
     ctx: &'a LintCtx<'a>,
     hir: &'a ResolvedGraph,
 }
 
-impl<'a> Lint<'a> for DerivedStructKey<'a> {
+impl<'a> Lint<'a> for RpcServiceType<'a> {
     fn name() -> &'static str {
-        "derived-struct-key"
+        "rpc-service-type"
     }
 
     fn category() -> Category {
@@ -49,44 +48,43 @@ impl<'a> Lint<'a> for DerivedStructKey<'a> {
     }
 
     fn description() -> &'static str {
-        "prevents derived structs from defining @key fields"
+        "Errors when RPC services are used as data types"
     }
 
     fn check_hir(ctx: &'a LintCtx<'_>, hir: &ResolvedGraph) {
-        let mut visitor = DerivedStructKey { ctx, hir };
+        let mut visitor = RpcServiceType { ctx, hir };
         ic_hir::visit::walk_tree(&mut visitor, hir);
     }
 }
 
-impl<'a> Visitor<'a> for DerivedStructKey<'a> {
+impl<'a> Visitor<'a> for RpcServiceType<'a> {
     fn context(&self) -> &'a ic_hir::Context {
         &self.hir.context
     }
 
-    fn visit_struct(&mut self, def: &'a Def, struct_ty: &'a StructTy) {
-        // Only check if the struct has a parent (is derived)
-        if struct_ty.parent.is_some() {
-            // Check each member for @key annotation
-            for member in &struct_ty.members {
-                if let Some(annotation) = key_annotation(&self.hir.context, member) {
-                    Self::report(
-                        self.ctx,
-                        error_span(
-                            format!(
-                                "derived struct '{}' cannot define @key fields",
-                                def.ident.name
-                            ),
-                            Label::new(annotation.ident.span)
-                                .message("@key not allowed in derived struct"),
-                        )
-                        .note("only base structs can define @key fields")
-                        .help("move @key fields to the base struct or remove inheritance"),
-                    );
-                }
+    fn visit_alias(&mut self, _def: &'a Def, data: &'a AliasTy) {
+        if !matches!(data.ty.kind, TyKind::Adt(_)) {
+            self.visit_ty(&data.ty);
+        }
+    }
+
+    fn visit_ty(&mut self, ty: &'a Ty) {
+        if let TyKind::Adt(id) = ty.kind {
+            let def = self.hir.context.base_def_of(id);
+            if is_rpc_service(&self.hir.context, def) {
+                let diag = self.ctx.diag_span(
+                    Self::name(),
+                    Self::category(),
+                    format!(
+                        "`@DDSService` interface `{}` is used as a type",
+                        def.ident.name
+                    ),
+                    Label::new(ty.span).message("used here"),
+                );
+                Self::report(self.ctx, diag);
             }
         }
 
-        // Continue visiting
-        ic_hir::visit::walk_struct(self, struct_ty);
+        ic_hir::visit::walk_ty(self, ty);
     }
 }

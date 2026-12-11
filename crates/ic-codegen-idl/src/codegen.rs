@@ -323,6 +323,28 @@ impl<'a> IdlGen<'a> {
         w!(w, "}; // module ", def.ident.name, "\n");
     }
 
+    /// Enumerators declared inside an annotation are referenced unqualified in its arguments.
+    fn format_annotation_arg(
+        &self,
+        annotation: &Ann,
+        value: &Numeric,
+        relative_to_def_id: DefId,
+    ) -> String {
+        if let Numeric::Const(const_id) = value
+            && let Some(annotation_id) = annotation.def_id
+        {
+            let annotation_id = self.hir.context.base_def_of(annotation_id).id;
+            let mut parent = self.hir.context.definitions.get(*const_id).parent;
+            while let Some(parent_id) = parent {
+                if parent_id == annotation_id {
+                    return self.idl_name(*const_id).to_string();
+                }
+                parent = self.hir.context.definitions.get(parent_id).parent;
+            }
+        }
+        self.format_numeric(value, relative_to_def_id)
+    }
+
     fn emit_annotations(&self, w: &mut Twine, annotations: &[Ann], relative_to_def_id: DefId) {
         // Emit doc annotations first
         for annotation in annotations {
@@ -348,7 +370,8 @@ impl<'a> IdlGen<'a> {
                 let args: Vec<_> = non_default_args
                     .iter()
                     .map(|arg| {
-                        let val_str = self.format_numeric(&arg.value, relative_to_def_id);
+                        let val_str =
+                            self.format_annotation_arg(ann, &arg.value, relative_to_def_id);
                         if named {
                             format!("{} = {val_str}", arg.ident.name)
                         } else {

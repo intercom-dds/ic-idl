@@ -471,6 +471,8 @@ fn add_missing_defaults(
                 ),
                 ic_diagnostic::Label::new(ann_span).message("annotation requires arguments"),
             );
+        } else {
+            report_missing_parameter(ctx, param, ann_span);
         }
     }
 }

@@ -1,0 +1,16 @@
+---
+source: crates/ic-lint/tests/range_bound.rs
+expression: test_lint_hir(source)
+---
+⨯ range-bound: @min value (10) is greater than @max value (5)
+  @ test.idl:5:6
+
+ 2 │ @max(5) typedef long Small;
+   │  ˆˆˆ @max on typedef `Small`
+ 3 │ 
+ 4 │ struct Foo {
+ 5 │     @min(value = 10, bound = EXCLUSIVE) Small value;
+   │      ˆˆˆ min value here
+ 6 │ };
+
+  ? ensure @min is less than or equal to @max

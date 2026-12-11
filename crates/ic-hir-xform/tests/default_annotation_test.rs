@@ -255,6 +255,35 @@ fn integer_defaults_on_every_target() {
 }
 
 #[test]
+fn exclusive_bounds_match_member_types() {
+    let hir = parse_and_transform(
+        r"
+        struct Test {
+            @min(value = -12, bound = EXCLUSIVE) @max(value = 12, bound = EXCLUSIVE) long long bounded;
+        };
+        ",
+    );
+
+    let DefKind::Struct(test) = &hir
+        .iter()
+        .find(|def| def.ident.name == "Test")
+        .unwrap()
+        .kind
+    else {
+        panic!("Expected struct")
+    };
+    let minimum = builtin_annotation(&hir.context, &test.members[0].annotations, "min").unwrap();
+    let maximum = builtin_annotation(&hir.context, &test.members[0].annotations, "max").unwrap();
+
+    assert_eq!(minimum.args[0].value, Numeric::Int64(-12));
+    assert_eq!(maximum.args[0].value, Numeric::Int64(12));
+    assert_eq!(minimum.args[0].ty, Some(test.members[0].ty.clone()));
+    assert_eq!(maximum.args[0].ty, Some(test.members[0].ty.clone()));
+    assert!(matches!(minimum.args[1].value, Numeric::Const(_)));
+    assert_ne!(minimum.args[1].ty, Some(test.members[0].ty.clone()));
+}
+
+#[test]
 fn bounds_match_member_types() {
     let hir = parse_and_transform(
         r"
@@ -546,6 +575,40 @@ fn cross_category_bounds() {
     assert_eq!(maximum.args[0].value, Numeric::Int16(23));
     assert_eq!(range.args[0].value, Numeric::Int16(-1));
     assert_eq!(range.args[1].value, Numeric::Int16(23));
+}
+
+#[test]
+fn fractional_integer_bounds_keep_admitted_values() {
+    let hir = parse_and_transform(
+        r"
+        struct Test {
+            @min(1.5) @max(-1.5) long inclusive;
+            @min(value = -3.5, bound = EXCLUSIVE) @max(value = 3.5, bound = EXCLUSIVE) long exclusive;
+            @range(max = 3.5, min = 1.5) long named;
+        };
+        ",
+    );
+
+    let DefKind::Struct(test) = &hir
+        .iter()
+        .find(|def| def.ident.name == "Test")
+        .unwrap()
+        .kind
+    else {
+        panic!("Expected struct")
+    };
+    let values = |member: usize| {
+        test.members[member]
+            .annotations
+            .iter()
+            .flat_map(|annotation| &annotation.args)
+            .filter(|arg| arg.ident.name != "bound")
+            .map(|arg| arg.value.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(values(0), [Numeric::Int32(2), Numeric::Int32(-2)]);
+    assert_eq!(values(1), [Numeric::Int32(-4), Numeric::Int32(4)]);
+    assert_eq!(values(2), [Numeric::Int32(2), Numeric::Int32(3)]);
 }
 
 #[test]
@@ -1024,4 +1087,31 @@ fn const_referencing_enum_unchanged() {
     };
     let const_def = hir.context.type_of(*def_id);
     assert_eq!(const_def.ident.name, "MY_COLOR");
+}
+
+#[test]
+fn constraint_queries_observe_coerced_bounds() {
+    let idl = r"
+        @max(value = 10, bound = EXCLUSIVE) typedef double Ratio;
+
+        struct Test {
+            @min(value = 1, bound = EXCLUSIVE) Ratio value;
+        };
+    ";
+    let hir = parse_and_transform(idl);
+    let struct_def = hir.iter().find(|def| def.ident.name == "Test").unwrap();
+    let DefKind::Struct(struct_ty) = &struct_def.kind else {
+        panic!("Expected struct")
+    };
+
+    let constraints =
+        ic_hir_analysis::constraint::effective_constraints(&hir.context, &struct_ty.members[0]);
+    let lower = constraints.lower.unwrap();
+    let upper = constraints.upper.unwrap();
+    assert_eq!(lower.value, &Numeric::Double(1.0));
+    assert!(lower.exclusive);
+    assert!(lower.origin.is_none());
+    assert_eq!(upper.value, &Numeric::Double(10.0));
+    assert!(upper.exclusive);
+    assert_eq!(upper.origin.unwrap().ident.name, "Ratio");
 }

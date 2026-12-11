@@ -1,0 +1,49 @@
+---
+source: crates/ic-lint/tests/range_bound.rs
+expression: test_lint_hir(source)
+---
+⨯ range-bound: @min value -2 is less than type minimum 0
+  @ test.idl:3:6
+
+ 2 │ struct Bad {
+ 3 │     @min(value = -2, bound = EXCLUSIVE) unsigned long count;
+   │      ˆˆˆ value out of bounds
+ 4 │     @max(value = 257, bound = EXCLUSIVE) octet byte;
+ 5 │     @max(value = -1, bound = EXCLUSIVE) octet below;
+
+  ? valid range is 0..4294967295; an exclusive @min accepts -1..4294967295
+
+⨯ range-bound: @max value 257 exceeds type maximum 255
+  @ test.idl:4:6
+
+ 2 │ struct Bad {
+ 3 │     @min(value = -2, bound = EXCLUSIVE) unsigned long count;
+ 4 │     @max(value = 257, bound = EXCLUSIVE) octet byte;
+   │      ˆˆˆ value out of bounds
+ 5 │     @max(value = -1, bound = EXCLUSIVE) octet below;
+ 6 │     @min(value = 256, bound = EXCLUSIVE) octet above;
+
+  ? valid range is 0..255; an exclusive @max accepts 0..256
+
+⨯ range-bound: @max value -1 is less than type minimum 0
+  @ test.idl:5:6
+
+ 3 │     @min(value = -2, bound = EXCLUSIVE) unsigned long count;
+ 4 │     @max(value = 257, bound = EXCLUSIVE) octet byte;
+ 5 │     @max(value = -1, bound = EXCLUSIVE) octet below;
+   │      ˆˆˆ value out of bounds
+ 6 │     @min(value = 256, bound = EXCLUSIVE) octet above;
+ 7 │ };
+
+  ? valid range is 0..255; an exclusive @max accepts 0..256
+
+⨯ range-bound: @min value 256 exceeds type maximum 255
+  @ test.idl:6:6
+
+ 4 │     @max(value = 257, bound = EXCLUSIVE) octet byte;
+ 5 │     @max(value = -1, bound = EXCLUSIVE) octet below;
+ 6 │     @min(value = 256, bound = EXCLUSIVE) octet above;
+   │      ˆˆˆ value out of bounds
+ 7 │ };
+
+  ? valid range is 0..255; an exclusive @min accepts -1..255

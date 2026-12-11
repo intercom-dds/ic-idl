@@ -1,0 +1,11 @@
+---
+source: crates/ic-lint/tests/range_bound.rs
+expression: test_lint_hir(source)
+---
+⨯ range-bound: @min value must be an integer
+  @ test.idl:3:10
+
+ 2 │ valuetype Foo {
+ 3 │     @min(value = "x", bound = EXCLUSIVE) public long value;
+   │          ˆˆˆˆˆ must be an integer
+ 4 │ };

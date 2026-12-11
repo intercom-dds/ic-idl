@@ -1,0 +1,13 @@
+---
+source: crates/ic-lint/tests/range_bound.rs
+expression: test_lint_hir(source)
+---
+⨯ range-bound: @min value 255 leaves no valid values for the type
+  @ test.idl:3:6
+
+ 2 │ struct Foo {
+ 3 │     @min(value = 255, bound = EXCLUSIVE) octet value;
+   │      ˆˆˆ no value of the type is greater than 255
+ 4 │ };
+
+  ? valid range is 0..255

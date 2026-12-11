@@ -167,4 +167,9 @@ module annotation_types {
     struct FinalStruct {
         long fixed_field;
     };
+
+    struct BoundedStruct {
+        @min(0) @max(value = 10, bound = EXCLUSIVE) long half_open;
+        @min(value = 0.0, bound = EXCLUSIVE) double positive;
+    };
 };

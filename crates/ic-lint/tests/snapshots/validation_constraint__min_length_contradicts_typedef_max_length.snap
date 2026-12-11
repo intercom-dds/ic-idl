@@ -1,0 +1,18 @@
+---
+source: crates/ic-lint/tests/validation_constraint.rs
+assertion_line: 100
+expression: test_lint_hir(source)
+---
+⨯ validation-constraint: @ext::min_length value (10) is greater than @ext::max_length value (5)
+  @ test.idl:6:6
+
+ 2 │ @ext::max_length(5) typedef string Short;
+   │  ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ @ext::max_length on typedef `Short`
+ 3 │ typedef Short Shorter;
+ 4 │ 
+ 5 │ struct Foo {
+ 6 │     @ext::min_length(10) Shorter value;
+   │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ @ext::min_length here
+ 7 │ };
+
+  ? ensure @ext::min_length is less than or equal to @ext::max_length

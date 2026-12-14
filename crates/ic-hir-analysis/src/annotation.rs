@@ -348,6 +348,64 @@ pub fn annotation_argument<'a>(
         .nth(position)
 }
 
+pub struct ResolvedArgument<'a> {
+    pub name: &'a str,
+    pub argument: &'a AnnArg,
+    pub is_default: bool,
+}
+
+#[must_use]
+pub fn annotation_parameters<'a>(ctx: &'a Context, annotation: &Ann) -> &'a [AnnParam] {
+    match annotation.def_id.map(|id| &ctx.base_def_of(id).kind) {
+        Some(DefKind::Annotation(definition)) => &definition.params,
+        _ => &[],
+    }
+}
+
+/// Pairs each argument with the name of its parameter. A positional argument takes the name of
+/// the parameter at its position.
+#[must_use]
+pub fn resolved_arguments<'a>(ctx: &'a Context, annotation: &'a Ann) -> Vec<ResolvedArgument<'a>> {
+    let params = annotation_parameters(ctx, annotation);
+    annotation
+        .args
+        .iter()
+        .enumerate()
+        .map(|(index, argument)| {
+            let param = if argument.ident.name.is_empty() {
+                params.get(index)
+            } else {
+                params
+                    .iter()
+                    .find(|param| param.ident.name == argument.ident.name)
+            };
+            ResolvedArgument {
+                name: param.map_or(argument.ident.name.as_str(), |param| &param.ident.name),
+                argument,
+                is_default: param
+                    .is_some_and(|param| param.default.as_ref() == Some(&argument.value)),
+            }
+        })
+        .collect()
+}
+
+/// Returns the first argument when its parameter is the only one without a default and every
+/// other argument has its default value.
+#[must_use]
+pub fn single_value_argument<'a>(ctx: &Context, annotation: &'a Ann) -> Option<&'a AnnArg> {
+    let (first, rest) = annotation_parameters(ctx, annotation).split_first()?;
+    let (value, others) = annotation.args.split_first()?;
+    let is_first = value.ident.name.is_empty() || value.ident.name == first.ident.name;
+    (first.default.is_none()
+        && is_first
+        && others.len() == rest.len()
+        && rest
+            .iter()
+            .zip(others)
+            .all(|(param, argument)| param.default.as_ref() == Some(&argument.value)))
+    .then_some(value)
+}
+
 #[must_use]
 pub fn builtin_annotation_def<'a>(ctx: &'a Context, annotation: &Ann) -> Option<&'a Def> {
     let def = ctx.base_def_of(annotation.def_id?);

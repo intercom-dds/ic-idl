@@ -36,6 +36,7 @@ use ic_hir::hir::{
 };
 use ic_hir_analysis::annotation::{
     Extensibility, doc, extensibility, is_default_literal, is_extensibility_annotation,
+    resolved_arguments, single_value_argument,
 };
 use ic_vfs::{FileId, SourceMap};
 use intercom_cts::json::{self, Value};
@@ -509,13 +510,14 @@ impl<'a> JsonGen<'a> {
 
             let value = if ann.args.is_empty() {
                 Value::Object(BTreeMap::new())
+            } else if let Some(arg) = single_value_argument(&self.hir.context, ann) {
+                self.format_ann_value(arg)
             } else if ann.args.len() == 1 {
                 self.format_ann_value(&ann.args[0])
             } else {
-                let args = ann
-                    .args
-                    .iter()
-                    .map(|arg| (arg.ident.name.clone(), self.format_ann_value(arg)))
+                let args = resolved_arguments(&self.hir.context, ann)
+                    .into_iter()
+                    .map(|arg| (arg.name.to_string(), self.format_ann_value(arg.argument)))
                     .collect();
                 Value::Object(args)
             };

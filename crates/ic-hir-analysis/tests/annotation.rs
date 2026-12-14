@@ -32,7 +32,7 @@ use ic_hir::hir::{Def, DefKind};
 use ic_hir_analysis::annotation::{
     Extensibility, TryConstruct, bit_bound, default_value, doc, extensibility, is_external, is_key,
     is_must_understand, is_nested, is_newtype, is_non_serialized, is_optional, is_value_type,
-    try_construct, try_construct_annotation,
+    resolved_arguments, single_value_argument, try_construct, try_construct_annotation,
 };
 
 fn def<'a>(hir: &'a ic_hir::ResolvedGraph, name: &str) -> &'a Def {
@@ -208,4 +208,63 @@ fn resolves_annotation_properties() {
     };
     assert!(is_key(&hir.context, &choice.disc));
     assert!(is_optional(&hir.context, &choice.variants[0]));
+}
+
+#[test]
+fn resolves_argument_names() {
+    let hir = common::parse_and_resolve_successfully(
+        r#"
+        @min(0, EXCLUSIVE) typedef long Positional;
+        @max(bound = EXCLUSIVE, value = 1) typedef long Named;
+        @min(5) typedef long Defaulted;
+        @verbatim("c", BEGIN_FILE, "text") struct Verbatim {};
+        @unknown(x = 1) struct Unknown {};
+        "#,
+    );
+    let arguments = |name: &str| {
+        resolved_arguments(&hir.context, &def(&hir, name).annotations[0])
+            .into_iter()
+            .map(|argument| (argument.name, argument.is_default))
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        arguments("Positional"),
+        [("value", false), ("bound", false)]
+    );
+    assert_eq!(arguments("Named"), [("value", false), ("bound", false)]);
+    assert_eq!(arguments("Defaulted"), [("value", false), ("bound", true)]);
+    assert_eq!(
+        arguments("Verbatim"),
+        [("language", false), ("placement", false), ("text", false)]
+    );
+    assert_eq!(arguments("Unknown"), [("x", false)]);
+}
+
+#[test]
+fn resolves_single_value_arguments() {
+    let hir = common::parse_and_resolve_successfully(
+        r#"
+        @annotation tag { string name default ""; long level default 0; };
+        @min(5) typedef long Positional;
+        @min(value = 5) typedef long Named;
+        @min(5, INCLUSIVE) typedef long ExplicitDefault;
+        @min(5, EXCLUSIVE) typedef long Exclusive;
+        @range(min = 0, max = 1) typedef long Range;
+        @tag("name") struct AllDefaulted {};
+        @verbatim(text = "text") struct RequiredLast {};
+        "#,
+    );
+    let single = |name: &str| {
+        single_value_argument(&hir.context, &def(&hir, name).annotations[0])
+            .map(|argument| hir.context.integer_value(&argument.value))
+    };
+
+    assert_eq!(single("Positional"), Some(5));
+    assert_eq!(single("Named"), Some(5));
+    assert_eq!(single("ExplicitDefault"), Some(5));
+    assert_eq!(single("Exclusive"), None);
+    assert_eq!(single("Range"), None);
+    assert_eq!(single("AllDefaulted"), None);
+    assert_eq!(single("RequiredLast"), None);
 }

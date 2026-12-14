@@ -32,11 +32,11 @@ use ic_emit::File;
 use ic_emit::printer::{Twine, w};
 use ic_hir::ResolvedGraph;
 use ic_hir::hir::{
-    AliasTy, Ann, AnnArg, AnnParam, AnnotationTy, Attribute, BitmaskTy, BitsetTy, ConstTy, Decl,
-    Def, DefFlags, DefId, DefKind, EnumTy, ExceptTy, InterfaceTy, ModuleTy, Numeric, ParamKind,
-    ProtoTy, Spanned, StructTy, Ty, TyKind, UnionTy, ValueTy,
+    AliasTy, Ann, AnnotationTy, Attribute, BitmaskTy, BitsetTy, ConstTy, Decl, Def, DefFlags,
+    DefId, DefKind, EnumTy, ExceptTy, InterfaceTy, ModuleTy, Numeric, ParamKind, ProtoTy, Spanned,
+    StructTy, Ty, TyKind, UnionTy, ValueTy,
 };
-use ic_hir_analysis::annotation::doc;
+use ic_hir_analysis::annotation::{annotation_parameters, doc, resolved_arguments};
 use ic_vfs::{FileId, SourceMap};
 
 use crate::IdlOptions;
@@ -362,23 +362,29 @@ impl<'a> IdlGen<'a> {
             if doc(&self.hir.context, ann).is_some() {
                 continue;
             }
-            let non_default_args = filter_non_default_args(ann, self.hir);
+            let non_default_args: Vec<_> = resolved_arguments(&self.hir.context, ann)
+                .into_iter()
+                .filter(|arg| !arg.is_default)
+                .collect();
 
             w!(w, "@", ann.ident.name);
             if !non_default_args.is_empty() {
-                let first_param = annotation_params(ann, self.hir).first();
+                let first_param = annotation_parameters(&self.hir.context, ann).first();
                 let named = non_default_args.len() > 1
-                    || non_default_args.iter().any(|(name, _)| {
-                        !name.is_empty()
-                            && first_param.is_none_or(|param| param.ident.name != *name)
+                    || non_default_args.iter().any(|arg| {
+                        !arg.name.is_empty()
+                            && first_param.is_none_or(|param| param.ident.name != arg.name)
                     });
                 let args: Vec<_> = non_default_args
                     .iter()
-                    .map(|(name, arg)| {
-                        let val_str =
-                            self.format_annotation_arg(ann, &arg.value, relative_to_def_id);
+                    .map(|arg| {
+                        let val_str = self.format_annotation_arg(
+                            ann,
+                            &arg.argument.value,
+                            relative_to_def_id,
+                        );
                         if named {
-                            format!("{name} = {val_str}")
+                            format!("{} = {val_str}", arg.name)
                         } else {
                             val_str
                         }
@@ -804,34 +810,6 @@ fn inline_annotation_width(name: &str, args: &[String]) -> usize {
     let separators = args.len().saturating_sub(1) * ", ".len();
     let payload: usize = args.iter().map(String::len).sum();
     "@".len() + name.len() + "(".len() + payload + separators + ")".len()
-}
-
-fn annotation_params<'a>(ann: &Ann, hir: &'a ResolvedGraph) -> &'a [AnnParam] {
-    match ann.def_id.map(|id| &hir.context.definitions.get(id).kind) {
-        Some(DefKind::Annotation(ann_ty)) => &ann_ty.params,
-        _ => &[],
-    }
-}
-
-fn filter_non_default_args<'a>(ann: &'a Ann, hir: &'a ResolvedGraph) -> Vec<(&'a str, &'a AnnArg)> {
-    let params = annotation_params(ann, hir);
-    ann.args
-        .iter()
-        .enumerate()
-        .filter_map(|(index, arg)| {
-            let param = if arg.ident.name.is_empty() {
-                params.get(index)
-            } else {
-                params
-                    .iter()
-                    .find(|param| param.ident.name == arg.ident.name)
-            };
-            let Some(param) = param else {
-                return Some((arg.ident.name.as_str(), arg));
-            };
-            (param.default.as_ref() != Some(&arg.value)).then_some((param.ident.name.as_str(), arg))
-        })
-        .collect()
 }
 
 fn format_member_name(ty: &Ty) -> String {

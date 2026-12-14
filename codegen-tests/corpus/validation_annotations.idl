@@ -44,6 +44,10 @@ module validation_annotations {
         @max(value = 100, bound = EXCLUSIVE)
         long temperature;
 
+        @min(0, EXCLUSIVE)
+        @max(10, EXCLUSIVE)
+        long positional;
+
         @range(min = 10, max = 100)
         long bounded;
 

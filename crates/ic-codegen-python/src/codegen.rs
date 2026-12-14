@@ -199,12 +199,12 @@ impl<'a, 'cb> PyGen<'a, 'cb> {
 
         let mut deferred = BTreeSet::new();
         let file_deferred = loop {
-            let file_deferred: BTreeMap<&FileKey, Vec<DefId>> = groups
+            let file_deferred: BTreeMap<_, _> = groups
                 .iter()
                 .map(|(key, defs)| (key, self.deferred_aliases(defs, &deferred)))
                 .collect();
 
-            let next: BTreeSet<DefId> = file_deferred.values().flatten().copied().collect();
+            let next: BTreeSet<_> = file_deferred.values().flatten().copied().collect();
             if next == deferred {
                 break file_deferred;
             }

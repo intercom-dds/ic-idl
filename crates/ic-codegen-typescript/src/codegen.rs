@@ -134,10 +134,14 @@ impl<'a> TsGen<'a> {
     fn collect_def_deps(&self, def_id: DefId, deps: &mut HashSet<DefId>) {
         deps.extend(self.hir.context.deps(def_id));
 
-        if let DefKind::Interface(interface_ty) = &self.hir.context.type_of(def_id).kind {
-            for &nested_id in &interface_ty.definitions {
-                self.collect_def_deps(nested_id, deps);
-            }
+        let nested = match &self.hir.context.type_of(def_id).kind {
+            DefKind::Interface(interface_ty) => &interface_ty.definitions,
+            DefKind::Valuetype(value_ty) => &value_ty.definitions,
+            _ => return,
+        };
+
+        for &nested_id in nested {
+            self.collect_def_deps(nested_id, deps);
         }
     }
 
@@ -599,6 +603,10 @@ impl<'a> TsGen<'a> {
         }
 
         w!(w, "}\n\n");
+
+        for &nested_id in &value_ty.definitions {
+            self.emit_non_module_definition(w, nested_id);
+        }
     }
 
     fn emit_alias(&self, w: &mut Twine, def: &Def, alias: &AliasTy) {

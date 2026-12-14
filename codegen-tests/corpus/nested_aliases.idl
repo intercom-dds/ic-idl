@@ -45,6 +45,11 @@ module nested_aliases {
 
         typedef sequence<Data> DataSeq;
         typedef DataSeq DataSeqAlias;
+        typedef Data DataAlias;
+
+        typedef sequence<long double> Samples;
+        typedef Samples SampleSet;
+        typedef sequence<SampleSet> SampleHistory;
 
         struct Holder {
             DataSeq items;
@@ -73,6 +78,7 @@ module nested_aliases {
             struct UsesOuter {
                 Foo::Data data;
                 Foo::DataSeq items;
+                Foo::SampleHistory history;
                 Outer outer;
             };
         };

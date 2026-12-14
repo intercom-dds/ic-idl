@@ -28,9 +28,13 @@
 #include "nested_aliases.idl"
 
 module nested_aliases {
+    typedef Foo::DataAlias TopAlias;
+
     struct UsesIncluded {
         Foo::Data data;
         Foo::DataSeq items;
+        Foo::SampleHistory history;
+        TopAlias top;
     };
 
     interface Baz {

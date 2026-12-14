@@ -30,14 +30,14 @@
 module nested_aliases {
     struct UsesIncluded {
         Foo::Data data;
-        Foo::DataList items;
+        Foo::DataSeq items;
     };
 
     interface Baz {
-        typedef sequence<Foo::Data> FooDataList;
+        typedef sequence<Foo::Data> FooDataSeq;
 
         struct UsesIncludedNested {
-            Foo::DataListAlias items;
+            Foo::DataSeqAlias items;
         };
     };
 };

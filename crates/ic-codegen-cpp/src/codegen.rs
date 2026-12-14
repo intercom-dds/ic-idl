@@ -795,6 +795,11 @@ impl<'a> CppGen<'a> {
     }
 
     pub fn emit_typedef_sequence(&self, w: &mut Twine, def: &Def) {
+        let seq_name = format!("{}Seq", self.hir.context.qualified_name(def.id));
+        if self.hir.context.lookup_symbol(&seq_name).is_some() {
+            return;
+        }
+
         let type_name = self.scoped_name(def.id, None);
         let sequence = self.sequence_type(&type_name, None);
         w!(w, "using ", def, "Seq = ", sequence, ";\n\n");

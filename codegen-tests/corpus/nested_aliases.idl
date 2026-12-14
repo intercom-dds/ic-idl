@@ -43,21 +43,21 @@ module nested_aliases {
             long id_;
         };
 
-        typedef sequence<Data> DataList;
-        typedef DataList DataListAlias;
+        typedef sequence<Data> DataSeq;
+        typedef DataSeq DataSeqAlias;
 
         struct Holder {
-            DataList items;
-            DataListAlias more;
+            DataSeq items;
+            DataSeqAlias more;
         };
     };
 
     struct UsesNested {
-        Foo::DataList items;
-        Foo::DataListAlias more;
-        sequence<Foo::DataList> nested;
-        map<string, Foo::DataList> by_name;
-        Foo::DataList pair[2];
+        Foo::DataSeq items;
+        Foo::DataSeqAlias more;
+        sequence<Foo::DataSeq> nested;
+        map<string, Foo::DataSeq> by_name;
+        Foo::DataSeq pair[2];
         FwdSeq fwd;
     };
 };

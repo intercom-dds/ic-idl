@@ -39,15 +39,15 @@ use ic_hir_analysis::member_id::{Autoid, effective_autoid};
 use crate::codegen::RustGen;
 
 impl RustGen<'_> {
-    pub fn original_name(&self, def_id: DefId) -> &str {
+    pub(crate) fn original_name(&self, def_id: DefId) -> &str {
         &self.original_hir.context.definitions.get(def_id).ident.name
     }
 
-    pub fn original_qualified_name(&self, def_id: DefId) -> String {
+    pub(crate) fn original_qualified_name(&self, def_id: DefId) -> String {
         self.original_hir.context.qualified_name(def_id)
     }
 
-    pub fn scoped_name(&self, target_def_id: DefId, relative_to_def_id: DefId) -> String {
+    pub(crate) fn scoped_name(&self, target_def_id: DefId, relative_to_def_id: DefId) -> String {
         scoped_name(self.hir, target_def_id, relative_to_def_id)
     }
 
@@ -120,7 +120,7 @@ impl RustGen<'_> {
         members
     }
 
-    pub fn is_copy_type(&self, ty: &Ty) -> bool {
+    pub(crate) fn is_copy_type(&self, ty: &Ty) -> bool {
         match &ty.kind {
             TyKind::Primitive(_) => true,
             TyKind::Array { ty: elem_ty, .. } => self.is_copy_type(elem_ty),
@@ -132,7 +132,7 @@ impl RustGen<'_> {
         }
     }
 
-    pub fn is_string_const_literal(&self, ty: &Ty, value: &Numeric) -> bool {
+    pub(crate) fn is_string_const_literal(&self, ty: &Ty, value: &Numeric) -> bool {
         let resolved_ty = self.hir.context.resolve_ty(ty);
         if !matches!(resolved_ty.kind, TyKind::String { .. }) {
             return false;
@@ -151,7 +151,7 @@ impl RustGen<'_> {
         }
     }
 
-    pub fn newtype_alias<'a>(&'a self, ty: &Ty) -> Option<(DefId, &'a AliasTy)> {
+    pub(crate) fn newtype_alias<'a>(&'a self, ty: &Ty) -> Option<(DefId, &'a AliasTy)> {
         let TyKind::Adt(mut def_id) = ty.kind else {
             return None;
         };

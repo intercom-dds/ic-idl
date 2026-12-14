@@ -25,7 +25,7 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use ic_emit::File;
 use ic_hir::ResolvedGraph;
@@ -500,6 +500,7 @@ impl<'a> JsonGen<'a> {
         annotations: impl IntoIterator<Item = &'b Ann>,
     ) -> BTreeMap<String, Value> {
         let mut out = BTreeMap::new();
+        let mut repeated = HashSet::new();
 
         for ann in annotations {
             let scoped_name = if let Some(def_id) = ann.def_id {
@@ -530,7 +531,16 @@ impl<'a> JsonGen<'a> {
                 continue;
             }
 
-            out.insert(scoped_name, value);
+            if repeated.contains(&scoped_name) {
+                if let Some(Value::Array(applications)) = out.get_mut(&scoped_name) {
+                    applications.push(value);
+                }
+            } else if let Some(first) = out.remove(&scoped_name) {
+                repeated.insert(scoped_name.clone());
+                out.insert(scoped_name, Value::Array(vec![first, value]));
+            } else {
+                out.insert(scoped_name, value);
+            }
         }
 
         out

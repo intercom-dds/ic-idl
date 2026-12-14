@@ -367,7 +367,7 @@ impl PyGen<'_, '_> {
         }
     }
 
-    fn value_type_name(&self, w: &PyWriter, ty: &Ty, resolved: &Ty) -> String {
+    pub(crate) fn value_type_name(&self, w: &PyWriter, ty: &Ty, resolved: &Ty) -> String {
         if let TyKind::Adt(def_id) = &ty.kind
             && w.deferred_aliases.contains(def_id)
         {

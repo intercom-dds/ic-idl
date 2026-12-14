@@ -197,12 +197,19 @@ impl<'a, 'cb> PyGen<'a, 'cb> {
         let mut files = vec![];
         let groups = self.group_definitions_by_file();
 
-        let file_deferred: BTreeMap<&FileKey, Vec<DefId>> = groups
-            .iter()
-            .map(|(key, defs)| (key, self.deferred_aliases(defs)))
-            .collect();
+        let mut deferred = BTreeSet::new();
+        let file_deferred = loop {
+            let file_deferred: BTreeMap<&FileKey, Vec<DefId>> = groups
+                .iter()
+                .map(|(key, defs)| (key, self.deferred_aliases(defs, &deferred)))
+                .collect();
 
-        let deferred: BTreeSet<DefId> = file_deferred.values().flatten().copied().collect();
+            let next: BTreeSet<DefId> = file_deferred.values().flatten().copied().collect();
+            if next == deferred {
+                break file_deferred;
+            }
+            deferred = next;
+        };
 
         for (key, defs) in &groups {
             let (module_path, filename) = key;
@@ -497,7 +504,7 @@ impl<'a, 'cb> PyGen<'a, 'cb> {
             .filter(|&id| matches!(self.hir.context.type_of(id).kind, DefKind::Valuetype(_)))
     }
 
-    fn deferred_aliases(&self, defs: &[DefId]) -> Vec<DefId> {
+    fn deferred_aliases(&self, defs: &[DefId], known: &BTreeSet<DefId>) -> Vec<DefId> {
         let mut next = 0;
         let mut order = BTreeMap::new();
         let mut aliases = vec![];
@@ -524,6 +531,7 @@ impl<'a, 'cb> PyGen<'a, 'cb> {
             let is_deferred = self.valuetype_parent(def).is_some()
                 || refs.iter().any(|&id| {
                     deferred_set.contains(&id)
+                        || known.contains(&id)
                         || order.get(&id).is_some_and(|&target| target > index)
                         || (inside_class && path_root(self.hir, id) == root)
                 });

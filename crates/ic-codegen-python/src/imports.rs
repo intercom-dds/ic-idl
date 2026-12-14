@@ -703,7 +703,7 @@ impl StdlibVisitor<'_> {
 
         if let TyKind::Adt(id) = ty.kind
             && self.deferred.contains(&id)
-            && !matches!(resolved.kind, TyKind::Primitive(_) | TyKind::String { .. })
+            && !matches!(resolved.kind, TyKind::Primitive(_))
         {
             self.visit_value_ty(&resolved);
         }
@@ -719,17 +719,25 @@ impl StdlibVisitor<'_> {
     }
 
     fn visit_value_ty(&mut self, ty: &Ty) {
+        self.visit_stdlib_ty(ty);
+
+        match &ty.kind {
+            TyKind::Array { ty, .. } | TyKind::Sequence { ty, .. } => self.visit_value_ty(ty),
+            TyKind::Map { key, elem, .. } => {
+                self.visit_value_ty(key);
+                self.visit_value_ty(elem);
+            }
+            _ => {}
+        }
+    }
+
+    fn visit_stdlib_ty(&mut self, ty: &Ty) {
         match &ty.kind {
             TyKind::Primitive(PrimitiveTy::Float128) | TyKind::Fixed => {
                 self.stdlib.decimal = true;
             }
             TyKind::Any => {
                 self.stdlib.typing = true;
-            }
-            TyKind::Array { ty, .. } | TyKind::Sequence { ty, .. } => self.visit_value_ty(ty),
-            TyKind::Map { key, elem, .. } => {
-                self.visit_value_ty(key);
-                self.visit_value_ty(elem);
             }
             _ => {}
         }
@@ -884,16 +892,7 @@ impl<'a> ic_hir::visit::Visitor<'a> for StdlibVisitor<'a> {
     }
 
     fn visit_ty(&mut self, ty: &'a Ty) {
-        let resolved = self.context.resolve_ty(ty);
-        match &resolved.kind {
-            TyKind::Primitive(PrimitiveTy::Float128) | TyKind::Fixed => {
-                self.stdlib.decimal = true;
-            }
-            TyKind::Any => {
-                self.stdlib.typing = true;
-            }
-            _ => {}
-        }
+        self.visit_stdlib_ty(&self.context.resolve_ty(ty));
         ic_hir::visit::walk_ty(self, ty);
     }
 

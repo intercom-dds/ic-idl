@@ -87,21 +87,30 @@ impl<'a> TsGen<'a> {
     fn is_type_only(&self, def_id: DefId) -> bool {
         let def = self.hir.context.type_of(def_id);
         match &def.kind {
-            DefKind::Struct(_) | DefKind::Union(_) | DefKind::Except(_) | DefKind::Alias(_) => true,
-            DefKind::Interface(interface_ty) => interface_ty
-                .definitions
-                .iter()
-                .all(|&child_id| self.is_type_only(child_id)),
-            DefKind::Valuetype(value_ty) => value_ty
-                .definitions
-                .iter()
-                .all(|&child_id| self.is_type_only(child_id)),
+            DefKind::Struct(_)
+            | DefKind::Union(_)
+            | DefKind::Except(_)
+            | DefKind::Interface(_)
+            | DefKind::Valuetype(_)
+            | DefKind::Alias(_) => true,
             DefKind::Module(module) => module
                 .definitions
                 .iter()
-                .all(|&child_id| self.is_type_only(child_id)),
+                .all(|&child_id| self.exports_type_only(child_id)),
             _ => false,
         }
+    }
+
+    fn exports_type_only(&self, def_id: DefId) -> bool {
+        let nested = match &self.hir.context.type_of(def_id).kind {
+            DefKind::Interface(interface_ty) => &interface_ty.definitions,
+            DefKind::Valuetype(value_ty) => &value_ty.definitions,
+            _ => return self.is_type_only(def_id),
+        };
+
+        nested
+            .iter()
+            .all(|&child_id| self.exports_type_only(child_id))
     }
 
     fn scoped_name(&self, target_def_id: DefId, relative_to_def_id: DefId) -> String {

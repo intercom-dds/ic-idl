@@ -141,7 +141,7 @@ impl PyGen<'_, '_> {
             _ => {}
         }
 
-        let py_ty = self.value_type_name(w, ty, &self.hir.context.resolve_ty(ty));
+        let py_ty = self.py_type(w, &self.hir.context.resolve_ty(ty));
 
         let kind: &str = match &inner_ty.kind {
             TyKind::Map { .. } => "MAP",

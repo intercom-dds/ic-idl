@@ -67,19 +67,35 @@ impl<'a> TsGen<'a> {
         generator
     }
 
-    fn ts_name(&self, def_id: DefId) -> &str {
-        &self.hir.context.type_of(def_id).ident.name
+    fn nested_name(&self, def_id: DefId) -> String {
+        let mut names = vec![];
+        let mut current = Some(def_id);
+
+        while let Some(id) = current {
+            let def = self.hir.context.type_of(id);
+            if matches!(def.kind, DefKind::Module(_)) {
+                break;
+            }
+            names.push(def.ident.name.as_str());
+            current = def.parent;
+        }
+
+        names.reverse();
+        names.join(".")
     }
 
     fn is_type_only(&self, def_id: DefId) -> bool {
         let def = self.hir.context.type_of(def_id);
         match &def.kind {
-            DefKind::Struct(_)
-            | DefKind::Union(_)
-            | DefKind::Except(_)
-            | DefKind::Interface(_)
-            | DefKind::Valuetype(_)
-            | DefKind::Alias(_) => true,
+            DefKind::Struct(_) | DefKind::Union(_) | DefKind::Except(_) | DefKind::Alias(_) => true,
+            DefKind::Interface(interface_ty) => interface_ty
+                .definitions
+                .iter()
+                .all(|&child_id| self.is_type_only(child_id)),
+            DefKind::Valuetype(value_ty) => value_ty
+                .definitions
+                .iter()
+                .all(|&child_id| self.is_type_only(child_id)),
             DefKind::Module(module) => module
                 .definitions
                 .iter()
@@ -89,12 +105,12 @@ impl<'a> TsGen<'a> {
     }
 
     fn scoped_name(&self, target_def_id: DefId, relative_to_def_id: DefId) -> String {
-        let type_name = self.ts_name(target_def_id);
+        let type_name = self.nested_name(target_def_id);
         let target_scope = imports::scope_of(self.hir, target_def_id);
         let file_module = imports::scope_of(self.hir, relative_to_def_id);
 
         if target_scope == file_module {
-            return type_name.to_string();
+            return type_name;
         }
 
         let ancestors = target_scope
@@ -119,7 +135,7 @@ impl<'a> TsGen<'a> {
             }
         }
 
-        path.push(type_name.to_string());
+        path.push(type_name);
         path.join(".")
     }
 
@@ -510,9 +526,19 @@ impl<'a> TsGen<'a> {
 
         w!(w, "}\n\n");
 
-        for &nested_id in &interface_ty.definitions {
+        self.emit_nested_definitions(w, def, &interface_ty.definitions);
+    }
+
+    fn emit_nested_definitions(&self, w: &mut Twine, def: &Def, definitions: &[DefId]) {
+        if definitions.is_empty() {
+            return;
+        }
+
+        w!(w, "export namespace ", def.ident.name, " {\n");
+        for &nested_id in definitions {
             self.emit_non_module_definition(w, nested_id);
         }
+        w!(w, "}\n\n");
     }
 
     fn emit_prototype(&self, w: &mut Twine, def: &Def, proto: &ProtoTy) {
@@ -604,9 +630,7 @@ impl<'a> TsGen<'a> {
 
         w!(w, "}\n\n");
 
-        for &nested_id in &value_ty.definitions {
-            self.emit_non_module_definition(w, nested_id);
-        }
+        self.emit_nested_definitions(w, def, &value_ty.definitions);
     }
 
     fn emit_alias(&self, w: &mut Twine, def: &Def, alias: &AliasTy) {

@@ -41,7 +41,45 @@ module valuetype_nested_refs {
 
         typedef sequence<other::External> ExternalSeq;
 
+        typedef long Id;
+        const long MAX = 4;
+
         public long count;
+    };
+
+    valuetype Sibling {
+        struct Inner {
+            string name;
+        };
+
+        typedef string Id;
+        const long MAX = 8;
+
+        public long count;
+    };
+
+    interface First {
+        struct Entry {
+            long value;
+        };
+
+        typedef sequence<Entry> Entries;
+        const long LIMIT = 1;
+    };
+
+    interface Second {
+        struct Entry {
+            string label;
+        };
+
+        typedef sequence<Entry> Entries;
+        const long LIMIT = 2;
+    };
+
+    struct UsesNested {
+        First::Entries first;
+        Second::Entries second;
+        First::Entry entry;
     };
 };
 #endif

@@ -60,4 +60,30 @@ module nested_aliases {
         Foo::DataSeq pair[2];
         FwdSeq fwd;
     };
+
+    module inner {
+        struct InnerData {
+            long value;
+        };
+
+        interface Bar {
+            typedef sequence<Foo::Data> FooDataSeq;
+            typedef sequence<Outer> OuterSeq;
+
+            struct UsesOuter {
+                Foo::Data data;
+                Foo::DataSeq items;
+                Outer outer;
+            };
+        };
+    };
+
+    interface UsesInner {
+        typedef sequence<inner::InnerData> InnerDataList;
+
+        struct Holder {
+            inner::InnerData data;
+            inner::Bar::OuterSeq outers;
+        };
+    };
 };

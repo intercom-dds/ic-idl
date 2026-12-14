@@ -34,7 +34,7 @@ use ic_hir_analysis::enum_value::default_enumerator;
 use ic_hir_analysis::union_case::{default_discriminator, default_union_case, union_case};
 
 use crate::codegen::PyGen;
-use crate::imports::parent_module;
+use crate::imports::{parent_module, path_root};
 use crate::writer::PyWriter;
 
 fn primitive_type(prim: PrimitiveTy) -> &'static str {
@@ -175,7 +175,9 @@ impl PyGen<'_, '_> {
     }
 
     pub(crate) fn is_imported(&self, w: &PyWriter, def_id: DefId) -> bool {
-        w.import_context.file_imports.contains_key(&def_id)
+        w.import_context
+            .file_imports
+            .contains_key(&path_root(self.hir, def_id))
             || parent_module(self.hir, def_id)
                 .is_some_and(|module_id| w.import_context.module_imports.contains_key(&module_id))
     }
@@ -186,12 +188,14 @@ impl PyGen<'_, '_> {
         def_id: DefId,
         relative_to: Option<DefId>,
     ) -> String {
-        if let Some(file_import) = w.import_context.file_imports.get(&def_id) {
-            return file_import
-                .alias
-                .as_ref()
-                .unwrap_or(&file_import.type_name)
-                .clone();
+        let root_id = path_root(self.hir, def_id);
+        if let Some(file_import) = w.import_context.file_imports.get(&root_id) {
+            let name = file_import.alias.as_ref().unwrap_or(&file_import.type_name);
+            if root_id == def_id {
+                return name.clone();
+            }
+
+            return format!("{name}.{}", self.nested_type_path(def_id, Some(root_id)));
         }
 
         let type_path = self.nested_type_path(def_id, relative_to);
@@ -363,7 +367,7 @@ impl PyGen<'_, '_> {
         }
     }
 
-    fn value_type_name(&self, w: &PyWriter, ty: &Ty, resolved: &Ty) -> String {
+    pub(crate) fn value_type_name(&self, w: &PyWriter, ty: &Ty, resolved: &Ty) -> String {
         if let TyKind::Adt(def_id) = &ty.kind
             && w.deferred_aliases.contains(def_id)
         {
@@ -382,7 +386,10 @@ impl PyGen<'_, '_> {
             return true;
         }
 
-        if w.import_context.file_imports.contains_key(&def_id) {
+        if w.import_context
+            .file_imports
+            .contains_key(&path_root(self.hir, def_id))
+        {
             return false;
         }
 
@@ -392,7 +399,7 @@ impl PyGen<'_, '_> {
             return true;
         }
 
-        !w.decleared_defs.contains(&self.path_root(def_id))
+        !w.decleared_defs.contains(&path_root(self.hir, def_id))
     }
 
     fn adt_default(&self, w: &PyWriter, def_id: DefId) -> Option<String> {

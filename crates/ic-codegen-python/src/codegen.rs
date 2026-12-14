@@ -39,7 +39,7 @@ use ic_hir::hir::{
 use ic_hir_analysis::annotation::{default_value, doc, is_optional};
 use ic_vfs::SourceMap;
 
-use crate::imports::{ImportContext, collect_imports, is_exportable};
+use crate::imports::{ImportContext, collect_imports, is_exportable, path_root};
 use crate::types::{collect_all_members, default_union_variants, wrapping_def};
 use crate::writer::PyWriter;
 use crate::{PythonOptions, PythonTypeInfoCallback, py};
@@ -484,22 +484,6 @@ impl<'a, 'cb> PyGen<'a, 'cb> {
         }
     }
 
-    pub(crate) fn path_root(&self, def_id: DefId) -> DefId {
-        let mut root = def_id;
-        let mut current = self.hir.context.type_of(def_id).parent;
-
-        while let Some(id) = current {
-            let def = self.hir.context.type_of(id);
-            if matches!(def.kind, DefKind::Module(_)) {
-                break;
-            }
-            root = id;
-            current = def.parent;
-        }
-
-        root
-    }
-
     fn py_base(&self, w: &PyWriter, def_id: DefId, relative_to: Option<DefId>) -> String {
         if self.is_imported(w, def_id) && !w.deferred_aliases.contains(&def_id) {
             return self.py_def_relative_to(w, def_id, relative_to);
@@ -534,14 +518,14 @@ impl<'a, 'cb> PyGen<'a, 'cb> {
             let mut refs = vec![];
             collect_adt_refs(&alias.ty, &mut refs);
 
-            let root = self.path_root(def_id);
+            let root = path_root(self.hir, def_id);
             let inside_class = root != def_id;
 
             let is_deferred = self.valuetype_parent(def).is_some()
                 || refs.iter().any(|&id| {
                     deferred_set.contains(&id)
                         || order.get(&id).is_some_and(|&target| target > index)
-                        || (inside_class && self.path_root(id) == root)
+                        || (inside_class && path_root(self.hir, id) == root)
                 });
 
             if is_deferred {

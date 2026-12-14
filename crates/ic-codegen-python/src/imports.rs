@@ -677,7 +677,7 @@ pub fn collect_imports(
     };
 
     for &def_id in defs {
-        collect_stdlib_imports(hir, def_id, &mut imports);
+        collect_stdlib_imports(hir, def_id, deferred, &mut imports);
         collect_module_imports(
             &ctx,
             def_id,
@@ -693,10 +693,48 @@ pub fn collect_imports(
 
 struct StdlibVisitor<'a> {
     context: &'a Context,
+    deferred: &'a BTreeSet<DefId>,
     stdlib: Stdlib,
 }
 
 impl StdlibVisitor<'_> {
+    fn visit_type_info_ty(&mut self, ty: &Ty) {
+        let resolved = self.context.resolve_ty(ty);
+
+        if let TyKind::Adt(id) = ty.kind
+            && self.deferred.contains(&id)
+            && !matches!(resolved.kind, TyKind::Primitive(_) | TyKind::String { .. })
+        {
+            self.visit_value_ty(&resolved);
+        }
+
+        match &resolved.kind {
+            TyKind::Array { ty, .. } | TyKind::Sequence { ty, .. } => self.visit_type_info_ty(ty),
+            TyKind::Map { key, elem, .. } => {
+                self.visit_type_info_ty(key);
+                self.visit_type_info_ty(elem);
+            }
+            _ => {}
+        }
+    }
+
+    fn visit_value_ty(&mut self, ty: &Ty) {
+        match &ty.kind {
+            TyKind::Primitive(PrimitiveTy::Float128) | TyKind::Fixed => {
+                self.stdlib.decimal = true;
+            }
+            TyKind::Any => {
+                self.stdlib.typing = true;
+            }
+            TyKind::Array { ty, .. } | TyKind::Sequence { ty, .. } => self.visit_value_ty(ty),
+            TyKind::Map { key, elem, .. } => {
+                self.visit_value_ty(key);
+                self.visit_value_ty(elem);
+            }
+            _ => {}
+        }
+    }
+
     fn visit_field_default<M>(&mut self, ty: &Ty, member: &M)
     where
         M: MemberLike + DefaultTarget,
@@ -769,6 +807,20 @@ impl<'a> ic_hir::visit::Visitor<'a> for StdlibVisitor<'a> {
     }
 
     fn visit_def(&mut self, def: &'a ic_hir::hir::Def) {
+        match &def.kind {
+            DefKind::Struct(_) | DefKind::Except(_) | DefKind::Valuetype(_) => {
+                for member in collect_all_members(self.context, def.id) {
+                    self.visit_type_info_ty(member.ty());
+                }
+            }
+            DefKind::Union(union_ty) => {
+                for variant in &union_ty.variants {
+                    self.visit_type_info_ty(&variant.ty);
+                }
+            }
+            _ => {}
+        }
+
         match &def.kind {
             DefKind::Struct(_) | DefKind::Except(_) => {
                 self.stdlib.builtins = true;
@@ -851,10 +903,16 @@ impl<'a> ic_hir::visit::Visitor<'a> for StdlibVisitor<'a> {
     }
 }
 
-fn collect_stdlib_imports(hir: &ResolvedGraph, def_id: DefId, imports: &mut Imports) {
+fn collect_stdlib_imports(
+    hir: &ResolvedGraph,
+    def_id: DefId,
+    deferred: &BTreeSet<DefId>,
+    imports: &mut Imports,
+) {
     let def = hir.context.definitions.get(def_id);
     let mut visitor = StdlibVisitor {
         context: &hir.context,
+        deferred,
         stdlib: std::mem::take(&mut imports.stdlib),
     };
     visitor.visit_def(def);

@@ -796,7 +796,10 @@ impl<'a> CppGen<'a> {
 
     pub fn emit_typedef_sequence(&self, w: &mut Twine, def: &Def) {
         let seq_name = format!("{}Seq", self.hir.context.qualified_name(def.id));
-        if self.hir.context.lookup_symbol(&seq_name).is_some() {
+        if let Some(seq_id) = self.hir.context.lookup_symbol(&seq_name)
+            && self.hir.context.type_of(seq_id).ident.span.start.file_id
+                == def.ident.span.start.file_id
+        {
             return;
         }
 

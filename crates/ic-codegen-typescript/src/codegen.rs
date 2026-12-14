@@ -124,10 +124,21 @@ impl<'a> TsGen<'a> {
     }
 
     fn collect_deps(&self, def_ids: &[DefId]) -> HashSet<DefId> {
-        def_ids
-            .iter()
-            .flat_map(|&id| self.hir.context.deps(id))
-            .collect()
+        let mut deps = HashSet::new();
+        for &def_id in def_ids {
+            self.collect_def_deps(def_id, &mut deps);
+        }
+        deps
+    }
+
+    fn collect_def_deps(&self, def_id: DefId, deps: &mut HashSet<DefId>) {
+        deps.extend(self.hir.context.deps(def_id));
+
+        if let DefKind::Interface(interface_ty) = &self.hir.context.type_of(def_id).kind {
+            for &nested_id in &interface_ty.definitions {
+                self.collect_def_deps(nested_id, deps);
+            }
+        }
     }
 
     fn primitive_type(&self, prim: PrimitiveTy) -> &'static str {

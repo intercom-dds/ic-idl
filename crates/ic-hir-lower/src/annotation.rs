@@ -32,18 +32,31 @@ use ic_syntax::{Annotation, AnnotationArg};
 
 use crate::LoweringContext;
 use crate::eval::ConstEvaluator;
+use crate::resolve::LookupOrder;
 
-fn evaluator_for_scope(
-    ctx: &mut LoweringContext,
+/// An argument of a parameter whose type is declared in the annotation resolves names in the
+/// annotation first. An argument of an `any` parameter is a value of the annotated item and
+/// resolves names only at the use site. Any other argument resolves names at the use site first.
+fn evaluator_for_param<'c>(
+    ctx: &'c mut LoweringContext,
     scope: ScopeId,
     def_id: Option<DefId>,
-) -> ConstEvaluator<'_> {
-    if let Some(ann_def_id) = def_id
-        && let Some(ann_scope) = ctx.context.scopes.find_scope_for_def(ann_def_id)
-    {
-        ConstEvaluator::with_annotation_scope(ctx, scope, ann_scope)
-    } else {
-        ConstEvaluator::new(ctx, scope)
+    param: &AnnParam,
+) -> ConstEvaluator<'c> {
+    let Some(ann_def_id) = def_id else {
+        return ConstEvaluator::new(ctx, scope);
+    };
+    let order = match param.ty.kind {
+        TyKind::Any => return ConstEvaluator::new(ctx, scope),
+        TyKind::Adt(id) if ctx.context.type_of(id).parent == Some(ann_def_id) => {
+            LookupOrder::AnnotationFirst
+        }
+        _ => LookupOrder::UseSiteFirst,
+    };
+
+    match ctx.context.scopes.find_scope_for_def(ann_def_id) {
+        Some(ann_scope) => ConstEvaluator::with_annotation_scope(ctx, scope, ann_scope, order),
+        None => ConstEvaluator::new(ctx, scope),
     }
 }
 
@@ -211,7 +224,7 @@ fn process_named_arguments(
         validate_unknown_parameters(ctx, &named_args, params);
     } else {
         // No annotation definition available, just process named args as-is
-        args = process_unvalidated_named_arguments(ctx, ast_args, def_id, scope);
+        args = process_unvalidated_named_arguments(ctx, ast_args, scope);
     }
 
     args
@@ -247,7 +260,7 @@ fn process_named_parameter(
 ) -> Option<AnnArg> {
     if let Some(arg) = named_args.get(&param.ident.name) {
         let ty = argument_ty(ctx, param, arg, target).clone();
-        let mut evaluator = evaluator_for_scope(ctx, scope, def_id);
+        let mut evaluator = evaluator_for_param(ctx, scope, def_id, param);
 
         evaluator
             .eval_for_type(&arg.value, &ty)
@@ -334,12 +347,11 @@ fn validate_unknown_parameters(
 fn process_unvalidated_named_arguments(
     ctx: &mut LoweringContext,
     ast_args: &[AnnotationArg],
-    def_id: Option<DefId>,
     scope: ScopeId,
 ) -> Vec<AnnArg> {
     let mut args = Vec::new();
     for arg in ast_args {
-        let mut evaluator = evaluator_for_scope(ctx, scope, def_id);
+        let mut evaluator = ConstEvaluator::new(ctx, scope);
 
         if let Some(value) = evaluator.eval_annotation_arg(&arg.value) {
             let ident = arg.name.clone().unwrap_or_else(|| Ident {
@@ -386,7 +398,7 @@ fn process_positional_arguments(
         add_missing_defaults(ctx, &mut args, params, ast_args.len(), ann_span);
     } else {
         // No annotation definition available, just process as-is
-        args = process_unvalidated_positional_arguments(ctx, ast_args, def_id, scope);
+        args = process_unvalidated_positional_arguments(ctx, ast_args, scope);
     }
 
     args
@@ -433,7 +445,7 @@ fn evaluate_argument(
     target: Option<&Ty>,
 ) -> Option<AnnArg> {
     let ty = argument_ty(ctx, param, arg, target).clone();
-    let mut evaluator = evaluator_for_scope(ctx, scope, def_id);
+    let mut evaluator = evaluator_for_param(ctx, scope, def_id, param);
 
     evaluator
         .eval_for_type(&arg.value, &ty)
@@ -481,12 +493,11 @@ fn add_missing_defaults(
 fn process_unvalidated_positional_arguments(
     ctx: &mut LoweringContext,
     ast_args: &[AnnotationArg],
-    def_id: Option<DefId>,
     scope: ScopeId,
 ) -> Vec<AnnArg> {
     let mut args = Vec::new();
     for arg in ast_args {
-        let mut evaluator = evaluator_for_scope(ctx, scope, def_id);
+        let mut evaluator = ConstEvaluator::new(ctx, scope);
 
         if let Some(value) = evaluator.eval_annotation_arg(&arg.value) {
             args.push(AnnArg {

@@ -210,6 +210,82 @@ fn test_annotation_scope_fallback_to_local() {
     );
 }
 
+fn member_annotation_value(input: &str, member: &str, argument: usize) -> Option<i64> {
+    let hir = common::parse_and_resolve_successfully(input);
+    hir.context.definitions.iter().find_map(|(_, def)| {
+        let DefKind::Struct(struct_ty) = &def.kind else {
+            return None;
+        };
+        let member = struct_ty
+            .members
+            .iter()
+            .find(|candidate| candidate.ident.name == member)?;
+        let value = &member.annotations[0].args.get(argument)?.value;
+        Some(hir.context.integer_value(value))
+    })
+}
+
+#[test]
+fn test_any_argument_resolves_at_use_site() {
+    let input = r"
+        const long EXCLUSIVE = 10;
+        struct Limits {
+            @min(EXCLUSIVE) long shadowed;
+            @min(EXCLUSIVE, EXCLUSIVE) long both;
+        };
+    ";
+
+    assert_eq!(member_annotation_value(input, "shadowed", 0), Some(10));
+    assert_eq!(member_annotation_value(input, "both", 0), Some(10));
+    assert_eq!(member_annotation_value(input, "both", 1), Some(1));
+}
+
+#[test]
+fn test_any_argument_rejects_annotation_local_name() {
+    let input = r"
+        struct Limits {
+            @min(EXCLUSIVE) long value;
+        };
+    ";
+
+    let diagnostics = common::compile_idl_with_warnings(input);
+    insta::assert_snapshot!(diagnostics);
+}
+
+#[test]
+fn test_use_site_constant_shadows_annotation_constant() {
+    let input = r"
+        @annotation level {
+            const long LIMIT = 1;
+            long value;
+        };
+
+        const long LIMIT = 7;
+
+        struct Levels {
+            @level(LIMIT) long outer;
+        };
+    ";
+
+    assert_eq!(member_annotation_value(input, "outer", 0), Some(7));
+}
+
+#[test]
+fn test_annotation_constant_resolves_without_use_site_name() {
+    let input = r"
+        @annotation level {
+            const long LIMIT = 1;
+            long value;
+        };
+
+        struct Levels {
+            @level(LIMIT) long value;
+        };
+    ";
+
+    assert_eq!(member_annotation_value(input, "value", 0), Some(1));
+}
+
 #[test]
 fn test_multi_param_annotation_warning() {
     let input = r"

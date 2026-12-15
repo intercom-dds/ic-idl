@@ -319,7 +319,7 @@ impl CppGen<'_> {
         w!(w, " {}\n\n");
     }
 
-    fn emit_struct_like_comparison_impl(
+    pub(crate) fn emit_struct_like_comparison_impl(
         &self,
         w: &mut Twine,
         def: &Def,
@@ -340,9 +340,17 @@ impl CppGen<'_> {
                 let member_name = &member.name();
                 if is_external(&self.hir.context, member) {
                     if i < all_members.len() - 1 {
+                        w!(w, "if (!this->", member_name, " || !a_other.", member_name, ") {\n");
+                        w!(w, "if (this->", member_name, ".get() < a_other.", member_name, ".get()) { return true; }\n");
+                        w!(w, "if (a_other.", member_name, ".get() < this->", member_name, ".get()) { return false; }\n");
+                        w!(w, "} else {\n");
                         w!(w, "if (*this->", member_name, " < *a_other.", member_name, ") { return true; }\n");
                         w!(w, "if (*a_other.", member_name, " < *this->", member_name, ") { return false; }\n");
+                        w!(w, "}\n");
                     } else {
+                        w!(w, "if (!this->", member_name, " || !a_other.", member_name, ") {\n");
+                        w!(w, "return this->", member_name, ".get() < a_other.", member_name, ".get();\n");
+                        w!(w, "}\n");
                         w!(w, "return *this->", member_name, " < *a_other.", member_name, ";\n");
                     }
                 } else {
@@ -361,7 +369,11 @@ impl CppGen<'_> {
         for member in all_members {
             let member_name = &member.name();
             if is_external(&self.hir.context, member) {
+                w!(w, "if (!this->", member_name, " || !a_other.", member_name, ") {\n");
+                w!(w, "if (!(this->", member_name, ".get() == a_other.", member_name, ".get())) { return false; }\n");
+                w!(w, "} else {\n");
                 w!(w, "if (!(*this->", member_name, " == *a_other.", member_name, ")) { return false; }\n");
+                w!(w, "}\n");
             } else {
                 w!(w, "if (!(this->", member_name, " == a_other.", member_name, ")) { return false; }\n");
             }
@@ -370,7 +382,7 @@ impl CppGen<'_> {
         w!(w, "}\n\n");
     }
 
-    fn emit_serializer_specialization(&self, w: &mut Twine, def: &Def) {
+    pub(crate) fn emit_serializer_specialization(&self, w: &mut Twine, def: &Def) {
         let qualified_name = self.scoped_name(def.id, None);
         let all_members = self.collect_all_members(def.id);
 
@@ -387,19 +399,14 @@ impl CppGen<'_> {
         w!(w, "typename Archive::StructValue serializer(a_archive, a_info);\n");
 
         for (i, member) in all_members.iter().enumerate() {
-            let member_name = &member.name();
-            if is_external(&self.hir.context, member) {
-                w!(w, "serializer.io(a_info->members[", i.to_string(), "], *a_value.", member_name, ");\n");
-            } else {
-                w!(w, "serializer.io(a_info->members[", i.to_string(), "], a_value.", member_name, ");\n");
-            }
+            w!(w, "serializer.io(a_info->members[", i.to_string(), "], a_value.", member.name(), ");\n");
         }
 
         w!(w, "}\n");
         w!(w, "};\n\n");
     }
 
-    fn emit_struct_like_copy_constructor_and_operator_impl(
+    pub(crate) fn emit_struct_like_copy_constructor_and_operator_impl(
         &self,
         w: &mut Twine,
         def: &Def,
@@ -415,7 +422,7 @@ impl CppGen<'_> {
         }
         for member in all_members {
             if is_external(&self.hir.context, member) {
-                w!(w, member.name(), " = std::make_unique<", self.cpp_type(member.ty(), None), ">(*a_other.", member.name(), ");\n");
+                w!(w, member.name(), " = a_other.", member.name(), " ? std::make_unique<", self.cpp_type(member.ty(), None), ">(*a_other.", member.name(), ") : nullptr;\n");
             } else {
                 w!(w, member.name(), " = a_other.", member.name(), ";\n");
             }
@@ -428,7 +435,7 @@ impl CppGen<'_> {
         }
         for member in all_members {
             if is_external(&self.hir.context, member) {
-                w!(w, member.name(), " = std::make_unique<", self.cpp_type(member.ty(), None), ">(*a_other.", member.name(), ");\n");
+                w!(w, member.name(), " = a_other.", member.name(), " ? std::make_unique<", self.cpp_type(member.ty(), None), ">(*a_other.", member.name(), ") : nullptr;\n");
             } else {
                 w!(w, member.name(), " = a_other.", member.name(), ";\n");
             }

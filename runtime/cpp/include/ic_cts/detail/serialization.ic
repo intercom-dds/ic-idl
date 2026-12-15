@@ -645,6 +645,21 @@ inline void TGenericUnmarshalBase<READER, UNMARSHAL>::StructValue::io(
 
 template <typename READER, typename UNMARSHAL>
 template <typename T>
+inline void TGenericUnmarshalBase<READER, UNMARSHAL>::StructValue::io(
+    const MemberInfo& a_member_info,
+    std::unique_ptr<T>& value
+) {
+    if (skip_member(a_member_info)) {
+        return;
+    }
+    if (!value) {
+        value = std::make_unique<T>();
+    }
+    io(a_member_info, *value);
+}
+
+template <typename READER, typename UNMARSHAL>
+template <typename T>
 inline void TGenericUnmarshalBase<READER, UNMARSHAL>::io(T& value, const TypeInfo* a_type_info) {
     Serializer<UNMARSHAL, T> serialize;
     serialize(*static_cast<UNMARSHAL*>(this), value, a_type_info);

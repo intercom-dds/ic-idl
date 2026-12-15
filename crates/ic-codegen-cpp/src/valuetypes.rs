@@ -40,6 +40,10 @@ impl CppGen<'_> {
         valuetype_ty: &ValueTy,
     ) {
         let valuetype_name = &def.ident.name;
+        let all_members = self.collect_all_members(def.id);
+        let external_member = all_members
+            .iter()
+            .any(|m| is_external(&self.hir.context, m));
 
         w!(decl_w, "class ", valuetype_name);
         if let Some(parent) = valuetype_ty.parent {
@@ -53,7 +57,7 @@ impl CppGen<'_> {
             self.emit_definition(decl_w, impl_w, nested_id);
         }
 
-        self.emit_valuetype_constructors(decl_w, def, valuetype_ty);
+        self.emit_valuetype_constructors(decl_w, def, external_member);
         w!(decl_w, "virtual ~", valuetype_name, "() = default;\n");
         Self::emit_valuetype_comparison_operators(decl_w, valuetype_name);
 
@@ -75,22 +79,24 @@ impl CppGen<'_> {
         self.emit_typedef_sequence(decl_w, def);
         self.emit_type_traits(impl_w, def);
         self.emit_hash_declaration(impl_w, def);
-        self.emit_valuetype_serializer(impl_w, def);
+        self.emit_serializer_specialization(impl_w, def);
         self.emit_formatter_specialization(impl_w, def);
         self.emit_stream_operator(decl_w, def);
 
-        let all_members = self.collect_all_members(def.id);
         if !all_members.is_empty() {
             self.emit_valuetype_constructor_impl(impl_w, def, valuetype_ty);
         }
-        self.emit_valuetype_comparison_impl(impl_w, def);
+        if external_member {
+            self.emit_struct_like_copy_constructor_and_operator_impl(impl_w, def, &all_members);
+        }
+        self.emit_struct_like_comparison_impl(impl_w, def, &all_members);
 
         for proto in &valuetype_ty.prototypes {
             self.emit_prototype_stub_implementation(impl_w, def, proto);
         }
     }
 
-    fn emit_valuetype_constructors(&self, w: &mut Twine, def: &Def, _valuetype_ty: &ValueTy) {
+    fn emit_valuetype_constructors(&self, w: &mut Twine, def: &Def, external_member: bool) {
         let valuetype_name = &def.ident.name;
 
         w!(w, valuetype_name, "()");
@@ -99,8 +105,13 @@ impl CppGen<'_> {
             w!(w, " = default");
         }
         w!(w, ";\n");
-        w!(w, valuetype_name, "(const ", valuetype_name, "&) = default;\n");
-        w!(w, valuetype_name, "& operator=(const ", valuetype_name, "&) = default;\n");
+        if external_member {
+            w!(w, valuetype_name, "(const ", valuetype_name, "&);\n");
+            w!(w, valuetype_name, "& operator=(const ", valuetype_name, "&);\n");
+        } else {
+            w!(w, valuetype_name, "(const ", valuetype_name, "&) = default;\n");
+            w!(w, valuetype_name, "& operator=(const ", valuetype_name, "&) = default;\n");
+        }
         w!(w, valuetype_name, "(", valuetype_name, " &&) = default;\n");
         w!(w, valuetype_name, "& operator=(", valuetype_name, " &&) = default;\n");
 
@@ -239,74 +250,5 @@ impl CppGen<'_> {
         }
 
         w!(w, " {}\n\n");
-    }
-
-    fn emit_valuetype_comparison_impl(&self, w: &mut Twine, def: &Def) {
-        let qualified_name = self.scoped_name(def.id, None);
-        let all_members = self.collect_all_members(def.id);
-        let param = if all_members.is_empty() {
-            ""
-        } else {
-            " a_other"
-        };
-
-        w!(w, "inline bool ", qualified_name, "::operator<(const ", qualified_name, " &", param, ") const {\n");
-        if all_members.is_empty() {
-            w!(w, "return false;\n");
-        } else {
-            for (i, member) in all_members.iter().enumerate() {
-                let member_name = &member.name();
-
-                let ptr = if is_external(&self.hir.context, member) {
-                    "*"
-                } else {
-                    ""
-                };
-                if i < all_members.len() - 1 {
-                    w!(w, "if (this->", member_name, " < ", ptr, "a_other.", member_name, ") { return true; }\n");
-                    w!(w, "if (", ptr, "a_other.", member_name, " < this->", member_name, ") { return false; }\n");
-                } else {
-                    w!(w, "return this->", member_name, " < ", ptr, "a_other.", member_name, ";\n");
-                }
-            }
-        }
-        w!(w, "}\n\n");
-
-        w!(w, "inline bool ", qualified_name, "::operator==(const ", qualified_name, " &", param, ") const {\n");
-        for member in &all_members {
-            let member_name = &member.name();
-            let ptr = if is_external(&self.hir.context, member) {
-                "*"
-            } else {
-                ""
-            };
-            w!(w, "if (!(this->", member_name, " == ", ptr, "a_other.", member_name, ")) { return false; }\n");
-        }
-        w!(w, "return true;\n");
-        w!(w, "}\n\n");
-    }
-
-    fn emit_valuetype_serializer(&self, w: &mut Twine, def: &Def) {
-        let qualified_name = self.scoped_name(def.id, None);
-        let all_members = self.collect_all_members(def.id);
-        let value_param = if all_members.is_empty() {
-            ""
-        } else {
-            " a_value"
-        };
-
-        w!(w, "template <class Archive>\n");
-        w!(w, "struct ic_cts::Serializer<Archive, ", qualified_name, "> {\n");
-        w!(w, "void operator()(Archive& a_archive, ", qualified_name, "&", value_param, ", const ::ic_cts::TypeInfo*) {\n");
-        w!(w, "auto a_info = &::ic_cts::TypeTraits<", qualified_name, ">::type_info;\n");
-        w!(w, "typename Archive::StructValue serializer(a_archive, a_info);\n");
-
-        for (i, member) in all_members.iter().enumerate() {
-            let member_name = &member.name();
-            w!(w, "serializer.io(a_info->members[", i.to_string(), "], a_value.", member_name, ");\n");
-        }
-
-        w!(w, "}\n");
-        w!(w, "};\n\n");
     }
 }

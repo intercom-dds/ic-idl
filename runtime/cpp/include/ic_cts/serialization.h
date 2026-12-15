@@ -28,6 +28,7 @@
 #pragma once
 
 #include <cstring>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -659,6 +660,17 @@ class TGenericMarshalBase {
             }
         }
 
+        template <typename T>
+        void io(const MemberInfo& a_member_info, std::unique_ptr<T>& value) {
+            if (skip_member(a_member_info)) {
+                return;
+            }
+            if (!value) {
+                throw std::runtime_error(std::string(a_member_info.name) + " cannot be null");
+            }
+            io(a_member_info, *value);
+        }
+
       protected:
         MARSHAL& m_marshal;
         const TypeInfo& m_type_info;
@@ -832,6 +844,9 @@ class TGenericUnmarshalBase {
 
         template <typename T>
         void io(const MemberInfo& a_member_info, std::optional<T>& value);
+
+        template <typename T>
+        void io(const MemberInfo& a_member_info, std::unique_ptr<T>& value);
 
       protected:
         UNMARSHAL& m_unmarshal;

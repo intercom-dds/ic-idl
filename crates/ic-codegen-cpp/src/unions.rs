@@ -402,9 +402,9 @@ impl CppGen<'_> {
                             w,
                             "::ic_cts::construct_at(&ic_union_value_.",
                             variant.ident.name,
-                            ", new ", self.cpp_type(&variant.ty, None),"( *a_other.ic_union_value_.",
-                            variant.ident.name,
-                            "));\n",
+                            ", a_other.ic_union_value_.", variant.ident.name, " ? new ",
+                            self.cpp_type(&variant.ty, None),"( *a_other.ic_union_value_.",
+                            variant.ident.name, ") : nullptr);\n",
                         );
                     } else {
                         w!(
@@ -454,9 +454,9 @@ impl CppGen<'_> {
                             w,
                             "::ic_cts::construct_at(&ic_union_value_.",
                             variant.ident.name,
-                            ", new ", self.cpp_type(&variant.ty, None),"( *a_other.ic_union_value_.",
-                            variant.ident.name,
-                            "));\n",
+                            ", a_other.ic_union_value_.", variant.ident.name, " ? new ",
+                            self.cpp_type(&variant.ty, None),"( *a_other.ic_union_value_.",
+                            variant.ident.name, ") : nullptr);\n",
                         );
                     } else {
                         w!(
@@ -560,6 +560,11 @@ impl CppGen<'_> {
         self.emit_union_switch(w, union_ty, UNION_DISC_FIELD, |w, variant| {
             if matches!(variant.ty.kind, TyKind::Null) {
                 w!(w, "return false;\n");
+            } else if is_external(&self.hir.context, variant) {
+                w!(w, "if (!this->", variant.ident.name, "() || !a_other.", variant.ident.name, "()) {\n");
+                w!(w, "return this->", variant.ident.name, "().get() < a_other.", variant.ident.name, "().get();\n");
+                w!(w, "}\n");
+                w!(w, "return *this->", variant.ident.name, "() < *a_other.", variant.ident.name, "();\n");
             } else {
                 w!(w, "return this->", variant.ident.name, "() < a_other.", variant.ident.name, "();\n");
             }
@@ -578,6 +583,11 @@ impl CppGen<'_> {
         self.emit_union_switch(w, union_ty, UNION_DISC_FIELD, |w, variant| {
             if matches!(variant.ty.kind, TyKind::Null) {
                 w!(w, "return true;\n");
+            } else if is_external(&self.hir.context, variant) {
+                w!(w, "if (!this->", variant.ident.name, "() || !a_other.", variant.ident.name, "()) {\n");
+                w!(w, "return this->", variant.ident.name, "().get() == a_other.", variant.ident.name, "().get();\n");
+                w!(w, "}\n");
+                w!(w, "return *this->", variant.ident.name, "() == *a_other.", variant.ident.name, "();\n");
             } else {
                 w!(w, "return this->", variant.ident.name, "() == a_other.", variant.ident.name, "();\n");
             }
@@ -873,9 +883,7 @@ impl CppGen<'_> {
 
             if !matches!(variant.ty.kind, TyKind::Null) {
                 let member_idx = union_ty.variants.iter().position(|v| v.ident.name == variant.ident.name).unwrap() + 1;
-
-                let ptr = if is_external(&self.hir.context, variant)  { "*" } else { "" };
-                w!(w, "serializer.io(a_info->members[", member_idx.to_string(), "], ", ptr, "a_value.", variant.ident.name, "());\n");
+                w!(w, "serializer.io(a_info->members[", member_idx.to_string(), "], a_value.", variant, "());\n");
             }
 
             true

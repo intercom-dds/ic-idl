@@ -155,7 +155,7 @@ impl CppGen<'_> {
             w!(decl_w, exception_name, "(\n");
             for member in members {
                 let ty_str = self.member_cpp_type(&member.ty, member, def.id);
-                w!(decl_w, ty_str, " a_", member.ident.name, ",\n");
+                w!(decl_w, ty_str, " a_", member, ",\n");
             }
             w!(decl_w, "const char* what = \"", exception_name, "\"\n");
             w!(decl_w, ");\n");
@@ -166,7 +166,7 @@ impl CppGen<'_> {
         w!(impl_w, "std::runtime_error(\"", exception_name, "\")");
         for member in members {
             w!(impl_w, ",\n");
-            w!(impl_w, member.ident.name);
+            w!(impl_w, member);
             self.emit_member_default(impl_w, &MemberKind::Member(member), def.id);
         }
         w!(impl_w, "{}\n\n");
@@ -181,7 +181,7 @@ impl CppGen<'_> {
             w!(impl_w, "inline ", qualified_name, "::", exception_name, "(\n");
             for member in members {
                 let ty_str = self.member_cpp_type(&member.ty, member, def.id);
-                w!(impl_w, ty_str, " a_", member.ident.name, ",\n");
+                w!(impl_w, ty_str, " a_", member, ",\n");
             }
             w!(impl_w, "const char* _what\n");
             w!(impl_w, ") :\n");
@@ -189,9 +189,9 @@ impl CppGen<'_> {
 
             for (i, member) in members.iter().enumerate() {
                 if self.should_use_move(&member.ty, Some(member)) {
-                    w!(impl_w, member.ident.name, "(std::move(a_", member.ident.name, "))");
+                    w!(impl_w, member, "(std::move(a_", member, "))");
                 } else {
-                    w!(impl_w, member.ident.name, "(a_", member.ident.name, ")");
+                    w!(impl_w, member, "(a_", member, ")");
                 }
                 if i < members.len() - 1 {
                     w!(impl_w, ",\n");
@@ -309,9 +309,9 @@ impl CppGen<'_> {
                     w!(w, ",\n\t");
                 }
                 if self.should_use_move(&member.ty, Some(member)) {
-                    w!(w, member.ident.name, "(std::move(a_", member.ident.name, "))");
+                    w!(w, member, "(std::move(a_", member, "))");
                 } else {
-                    w!(w, member.ident.name, "(a_", member.ident.name, ")");
+                    w!(w, member, "(a_", member, ")");
                 }
             }
         }

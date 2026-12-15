@@ -82,7 +82,7 @@ impl CppGen<'_> {
         for variant in &union_ty.variants {
             if !matches!(variant.ty.kind, TyKind::Null) {
                 let member_type = self.member_cpp_type(&variant.ty, variant, def.id);
-                w!(decl_w, member_type, " ", variant.ident.name, ";\n");
+                w!(decl_w, member_type, " ", variant, ";\n");
             }
         }
         w!(decl_w, "} ic_union_value_;\n");
@@ -106,8 +106,7 @@ impl CppGen<'_> {
 
         self.emit_union_switch(w, union_ty, "s._d()", |w, variant| {
             if !matches!(variant.ty.kind, TyKind::Null) {
-                let member_name = format!("s.{}()", variant.ident.name);
-                w!(w, "::ic_cts::hash_combine(seed, ", member_name, ");\n");
+                w!(w, "::ic_cts::hash_combine(seed, s.", variant, "());\n");
             }
             true
         });
@@ -132,37 +131,36 @@ impl CppGen<'_> {
         disc_type: &str,
     ) {
         let member_type = self.member_cpp_type(&variant.ty, variant, def.id);
-        let member_name = &variant.ident.name;
         let is_complex = self.should_use_move(&variant.ty, Some(variant));
 
         if is_complex {
             // Getter (reference)
-            w!(w, member_type, "& ", member_name, "();\n");
+            w!(w, member_type, "& ", variant, "();\n");
 
             // Getter (const reference)
-            w!(w, "[[nodiscard]] const ", member_type, "& ", member_name, "() const;\n");
+            w!(w, "[[nodiscard]] const ", member_type, "& ", variant, "() const;\n");
 
             if !is_external(&self.hir.context, variant) {
                 // Setter (const reference)
-                w!(w, "void ", member_name, "(const ", member_type, "& a_value);\n");
+                w!(w, "void ", variant, "(const ", member_type, "& a_value);\n");
             }
 
             // Move setter
-            w!(w, "void ", member_name, "(", member_type, "&& a_value);\n");
+            w!(w, "void ", variant, "(", member_type, "&& a_value);\n");
         } else {
             // Primitive: getter (reference)
-            w!(w, "[[nodiscard]] ", member_type, "& ", member_name, "();\n");
+            w!(w, "[[nodiscard]] ", member_type, "& ", variant, "();\n");
 
             // Primitive: getter (by value)
-            w!(w, "[[nodiscard]] ", member_type, " ", member_name, "() const;\n");
+            w!(w, "[[nodiscard]] ", member_type, " ", variant, "() const;\n");
 
             // Primitive: setter (by value)
-            w!(w, "void ", member_name, "(", member_type, " a_value);\n");
+            w!(w, "void ", variant, "(", member_type, " a_value);\n");
         }
 
         // Default variant gets special discriminator setter
         if variant.is_default {
-            w!(w, "void ", member_name, "(", member_type, " a_value, ", disc_type, " discriminator);\n");
+            w!(w, "void ", variant, "(", member_type, " a_value, ", disc_type, " discriminator);\n");
         }
 
         w!(w, "\n");
@@ -265,12 +263,12 @@ impl CppGen<'_> {
     fn emit_variant_init(&self, w: &mut Twine, variant: &Variant, value_expr: &str) {
         if self.should_use_move(&variant.ty, Some(variant)) {
             if is_external(&self.hir.context, variant) {
-                w!(w, "::ic_cts::construct_at(&ic_union_value_.", variant.ident.name, ", new ", self.cpp_type(&variant.ty, None), "(", value_expr, "));\n");
+                w!(w, "::ic_cts::construct_at(&ic_union_value_.", variant, ", new ", self.cpp_type(&variant.ty, None), "(", value_expr, "));\n");
             } else {
-                w!(w, "::ic_cts::construct_at(&ic_union_value_.", variant.ident.name, ", ", value_expr, ");\n");
+                w!(w, "::ic_cts::construct_at(&ic_union_value_.", variant, ", ", value_expr, ");\n");
             }
         } else {
-            w!(w, "ic_union_value_.", variant.ident.name, " = ", value_expr, ";\n");
+            w!(w, "ic_union_value_.", variant, " = ", value_expr, ";\n");
         }
     }
 
@@ -400,31 +398,16 @@ impl CppGen<'_> {
                     if is_external(&self.hir.context, variant) {
                         w!(
                             w,
-                            "::ic_cts::construct_at(&ic_union_value_.",
-                            variant.ident.name,
-                            ", a_other.ic_union_value_.", variant.ident.name, " ? new ",
+                            "::ic_cts::construct_at(&ic_union_value_.", variant,
+                            ", a_other.ic_union_value_.", variant, " ? new ",
                             self.cpp_type(&variant.ty, None),"( *a_other.ic_union_value_.",
-                            variant.ident.name, ") : nullptr);\n",
+                            variant, ") : nullptr);\n",
                         );
                     } else {
-                        w!(
-                            w,
-                            "::ic_cts::construct_at(&ic_union_value_.",
-                            variant.ident.name,
-                            ", a_other.ic_union_value_.",
-                            variant.ident.name,
-                            ");\n",
-                        );
+                        w!(w, "::ic_cts::construct_at(&ic_union_value_.", variant, ", a_other.ic_union_value_.", variant, ");\n");
                     }
                 } else {
-                    w!(
-                        w,
-                        "ic_union_value_.",
-                        variant.ident.name,
-                        " = a_other.ic_union_value_.",
-                        variant.ident.name,
-                        ";\n",
-                    );
+                    w!(w, "ic_union_value_.", variant, " = a_other.ic_union_value_.", variant, ";\n");
                 }
             }
             true
@@ -452,31 +435,16 @@ impl CppGen<'_> {
                     if is_external(&self.hir.context, variant) {
                         w!(
                             w,
-                            "::ic_cts::construct_at(&ic_union_value_.",
-                            variant.ident.name,
-                            ", a_other.ic_union_value_.", variant.ident.name, " ? new ",
+                            "::ic_cts::construct_at(&ic_union_value_.", variant,
+                            ", a_other.ic_union_value_.", variant, " ? new ",
                             self.cpp_type(&variant.ty, None),"( *a_other.ic_union_value_.",
-                            variant.ident.name, ") : nullptr);\n",
+                            variant, ") : nullptr);\n",
                         );
                     } else {
-                        w!(
-                            w,
-                            "::ic_cts::construct_at(&ic_union_value_.",
-                            variant.ident.name,
-                            ", a_other.ic_union_value_.",
-                            variant.ident.name,
-                            ");\n",
-                        );
+                        w!(w, "::ic_cts::construct_at(&ic_union_value_.", variant, ", a_other.ic_union_value_.", variant, ");\n");
                     }
                 } else {
-                    w!(
-                        w,
-                        "ic_union_value_.",
-                        variant.ident.name,
-                        " = a_other.ic_union_value_.",
-                        variant.ident.name,
-                        ";\n",
-                    );
+                    w!(w, "ic_union_value_.", variant, " = a_other.ic_union_value_.", variant, ";\n");
                 }
             }
             true
@@ -501,9 +469,9 @@ impl CppGen<'_> {
         self.emit_union_switch(w, union_ty, UNION_DISC_FIELD, |w, variant| {
             if !matches!(variant.ty.kind, TyKind::Null) {
                 if self.should_use_move(&variant.ty, Some(variant)) {
-                    w!(w, "::ic_cts::construct_at(&ic_union_value_.", variant.ident.name, ", std::move(a_other.ic_union_value_.", variant.ident.name, "));\n");
+                    w!(w, "::ic_cts::construct_at(&ic_union_value_.", variant, ", std::move(a_other.ic_union_value_.", variant, "));\n");
                 } else {
-                    w!(w, "ic_union_value_.", variant.ident.name, " = a_other.ic_union_value_.", variant.ident.name, ";\n");
+                    w!(w, "ic_union_value_.", variant, " = a_other.ic_union_value_.", variant, ";\n");
                 }
             }
             true
@@ -528,9 +496,9 @@ impl CppGen<'_> {
         self.emit_union_switch(w, union_ty, UNION_DISC_FIELD, |w, variant| {
             if !matches!(variant.ty.kind, TyKind::Null) {
                 if self.should_use_move(&variant.ty, Some(variant)) {
-                    w!(w, "::ic_cts::construct_at(&ic_union_value_.", variant.ident.name, ", std::move(a_other.ic_union_value_.", variant.ident.name, "));\n");
+                    w!(w, "::ic_cts::construct_at(&ic_union_value_.", variant, ", std::move(a_other.ic_union_value_.", variant, "));\n");
                 } else {
-                    w!(w, "ic_union_value_.", variant.ident.name, " = a_other.ic_union_value_.", variant.ident.name, ";\n");
+                    w!(w, "ic_union_value_.", variant, " = a_other.ic_union_value_.", variant, ";\n");
                 }
             }
             true
@@ -561,12 +529,12 @@ impl CppGen<'_> {
             if matches!(variant.ty.kind, TyKind::Null) {
                 w!(w, "return false;\n");
             } else if is_external(&self.hir.context, variant) {
-                w!(w, "if (!this->", variant.ident.name, "() || !a_other.", variant.ident.name, "()) {\n");
-                w!(w, "return this->", variant.ident.name, "().get() < a_other.", variant.ident.name, "().get();\n");
+                w!(w, "if (!this->", variant, "() || !a_other.", variant, "()) {\n");
+                w!(w, "return this->", variant, "().get() < a_other.", variant, "().get();\n");
                 w!(w, "}\n");
-                w!(w, "return *this->", variant.ident.name, "() < *a_other.", variant.ident.name, "();\n");
+                w!(w, "return *this->", variant, "() < *a_other.", variant, "();\n");
             } else {
-                w!(w, "return this->", variant.ident.name, "() < a_other.", variant.ident.name, "();\n");
+                w!(w, "return this->", variant, "() < a_other.", variant, "();\n");
             }
             false
         });
@@ -584,12 +552,12 @@ impl CppGen<'_> {
             if matches!(variant.ty.kind, TyKind::Null) {
                 w!(w, "return true;\n");
             } else if is_external(&self.hir.context, variant) {
-                w!(w, "if (!this->", variant.ident.name, "() || !a_other.", variant.ident.name, "()) {\n");
-                w!(w, "return this->", variant.ident.name, "().get() == a_other.", variant.ident.name, "().get();\n");
+                w!(w, "if (!this->", variant, "() || !a_other.", variant, "()) {\n");
+                w!(w, "return this->", variant, "().get() == a_other.", variant, "().get();\n");
                 w!(w, "}\n");
-                w!(w, "return *this->", variant.ident.name, "() == *a_other.", variant.ident.name, "();\n");
+                w!(w, "return *this->", variant, "() == *a_other.", variant, "();\n");
             } else {
-                w!(w, "return this->", variant.ident.name, "() == a_other.", variant.ident.name, "();\n");
+                w!(w, "return this->", variant, "() == a_other.", variant, "();\n");
             }
             false
         });
@@ -693,34 +661,33 @@ impl CppGen<'_> {
     ) {
         let qualified_name = self.scoped_name(def.id, None);
         let member_type = self.member_cpp_type(&variant.ty, variant, None);
-        let member_name = &variant.ident.name;
 
         // Reference getter
-        w!(w, "inline ", member_type, "& ", qualified_name, "::", member_name, "() {\n");
+        w!(w, "inline ", member_type, "& ", qualified_name, "::", variant, "() {\n");
         if self.should_emit_variant_check(union_ty, variant) {
             w!(w, "if (");
             self.emit_variant_check_condition(w, union_ty, variant);
             w!(w, ") {\n");
-            w!(w, "throw std::logic_error(\"Union ", def, " not set to value ", member_name, "\");\n");
+            w!(w, "throw std::logic_error(\"Union ", def, " not set to value ", variant, "\");\n");
             w!(w, "}\n");
         }
-        w!(w, "return ic_union_value_.", member_name, ";\n");
+        w!(w, "return ic_union_value_.", variant, ";\n");
         w!(w, "}\n\n");
 
         // Const getter (by reference for complex, by value for primitive)
         if self.should_use_move(&variant.ty, Some(variant)) {
-            w!(w, "inline const ", member_type, "& ", qualified_name, "::", member_name, "() const {\n");
+            w!(w, "inline const ", member_type, "& ", qualified_name, "::", variant, "() const {\n");
         } else {
-            w!(w, "inline ", member_type, " ", qualified_name, "::", member_name, "() const {\n");
+            w!(w, "inline ", member_type, " ", qualified_name, "::", variant, "() const {\n");
         }
         if self.should_emit_variant_check(union_ty, variant) {
             w!(w, "if (");
             self.emit_variant_check_condition(w, union_ty, variant);
             w!(w, ") {\n");
-            w!(w, "throw std::logic_error(\"Union ", def, " not set to value ", member_name, "\");\n");
+            w!(w, "throw std::logic_error(\"Union ", def, " not set to value ", variant, "\");\n");
             w!(w, "}\n");
         }
-        w!(w, "return ic_union_value_.", member_name, ";\n");
+        w!(w, "return ic_union_value_.", variant, ";\n");
         w!(w, "}\n\n");
     }
 
@@ -733,26 +700,17 @@ impl CppGen<'_> {
         disc_type: &str,
     ) {
         let member_type = self.member_cpp_type(&variant.ty, variant, None);
-        let member_name = &variant.ident.name;
 
         if !is_external(&self.hir.context, variant) {
-            self.emit_variant_copy_setter(w, def, union_ty, variant, &member_type, member_name);
+            self.emit_variant_copy_setter(w, def, union_ty, variant, &member_type);
         }
 
         if self.should_use_move(&variant.ty, Some(variant)) {
-            self.emit_variant_move_setter(w, def, union_ty, variant, &member_type, member_name);
+            self.emit_variant_move_setter(w, def, union_ty, variant, &member_type);
         }
 
         if variant.is_default {
-            self.emit_variant_default_setter(
-                w,
-                def,
-                union_ty,
-                disc_type,
-                variant,
-                &member_type,
-                member_name,
-            );
+            self.emit_variant_default_setter(w, def, union_ty, disc_type, variant, &member_type);
         }
     }
 
@@ -763,13 +721,12 @@ impl CppGen<'_> {
         union_ty: &UnionTy,
         variant: &Variant,
         member_type: &str,
-        member_name: &str,
     ) {
         let qualified_name = self.scoped_name(def.id, None);
         if self.should_use_move(&variant.ty, Some(variant)) {
-            w!(w, "inline void ", qualified_name, "::", member_name, "(const ", member_type, "& a_value) {\n");
+            w!(w, "inline void ", qualified_name, "::", variant, "(const ", member_type, "& a_value) {\n");
         } else {
-            w!(w, "inline void ", qualified_name, "::", member_name, "(", member_type, " a_value) {\n");
+            w!(w, "inline void ", qualified_name, "::", variant, "(", member_type, " a_value) {\n");
         }
         w!(w, "if (");
         self.emit_variant_check_condition(w, union_ty, variant);
@@ -778,13 +735,13 @@ impl CppGen<'_> {
         self.emit_set_discriminator_to_variant(w, variant, union_ty, None, def.id);
 
         if self.should_use_move(&variant.ty, Some(variant)) {
-            w!(w, "::ic_cts::construct_at(&ic_union_value_.", member_name, ", a_value);\n");
+            w!(w, "::ic_cts::construct_at(&ic_union_value_.", variant, ", a_value);\n");
             w!(w, "} else {\n");
-            w!(w, "ic_union_value_.", member_name, " = a_value;\n");
+            w!(w, "ic_union_value_.", variant, " = a_value;\n");
         }
         w!(w, "}\n");
         if !self.should_use_move(&variant.ty, Some(variant)) {
-            w!(w, "ic_union_value_.", member_name, " = a_value;\n");
+            w!(w, "ic_union_value_.", variant, " = a_value;\n");
         }
         w!(w, "}\n\n");
     }
@@ -796,18 +753,17 @@ impl CppGen<'_> {
         union_ty: &UnionTy,
         variant: &Variant,
         member_type: &str,
-        member_name: &str,
     ) {
         let qualified_name = self.scoped_name(def.id, None);
-        w!(w, "inline void ", qualified_name, "::", member_name, "(", member_type, "&& a_value) {\n");
+        w!(w, "inline void ", qualified_name, "::", variant, "(", member_type, "&& a_value) {\n");
         w!(w, "if (");
         self.emit_variant_check_condition(w, union_ty, variant);
         w!(w, ") {\n");
         w!(w, "free_union_();\n");
         self.emit_set_discriminator_to_variant(w, variant, union_ty, None, def.id);
-        w!(w, "::ic_cts::construct_at(&ic_union_value_.", member_name, ", std::move(a_value));\n");
+        w!(w, "::ic_cts::construct_at(&ic_union_value_.", variant, ", std::move(a_value));\n");
         w!(w, "} else {\n");
-        w!(w, "ic_union_value_.", member_name, " = std::move(a_value);\n");
+        w!(w, "ic_union_value_.", variant, " = std::move(a_value);\n");
         w!(w, "}\n");
         w!(w, "}\n\n");
     }
@@ -821,11 +777,10 @@ impl CppGen<'_> {
         disc_type: &str,
         variant: &Variant,
         member_type: &str,
-        member_name: &str,
     ) {
         let qualified_name = self.scoped_name(def.id, None);
 
-        w!(w, "inline void ", qualified_name, "::", member_name, "(", member_type, " a_value, ", disc_type, " discriminator) {\n");
+        w!(w, "inline void ", qualified_name, "::", variant, "(", member_type, " a_value, ", disc_type, " discriminator) {\n");
 
         let has_non_default = union_ty.variants.iter().any(|v| !v.is_default);
 
@@ -834,16 +789,16 @@ impl CppGen<'_> {
             w!(
                 w,
                 "throw std::logic_error(\"Illegal discriminator for member ",
-                member_name, " of union ", def, "\");\n",
+                variant, " of union ", def, "\");\n",
             );
             w!(w, "}\n");
         }
 
         w!(w, "free_union_();\n");
         if self.should_use_move(&variant.ty, Some(variant)) {
-            w!(w, "::ic_cts::construct_at(&ic_union_value_.", member_name, ", std::move(a_value));\n");
+            w!(w, "::ic_cts::construct_at(&ic_union_value_.", variant, ", std::move(a_value));\n");
         } else {
-            w!(w, "ic_union_value_.", member_name, " = a_value;\n");
+            w!(w, "ic_union_value_.", variant, " = a_value;\n");
         }
         w!(w, UNION_DISC_FIELD, " = discriminator;\n");
         w!(w, "}\n\n");
@@ -857,7 +812,7 @@ impl CppGen<'_> {
             if !matches!(variant.ty.kind, TyKind::Null)
                 && self.should_use_move(&variant.ty, Some(variant))
             {
-                w!(w, "std::destroy_at(&ic_union_value_.", variant.ident.name, ");\n");
+                w!(w, "std::destroy_at(&ic_union_value_.", variant, ");\n");
             }
             true
         });

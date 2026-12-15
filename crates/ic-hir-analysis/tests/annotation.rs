@@ -246,6 +246,7 @@ fn resolves_single_value_arguments() {
     let hir = common::parse_and_resolve_successfully(
         r#"
         @annotation tag { string name default ""; long level default 0; };
+        @annotation mark { long value; boolean enabled default TRUE; };
         @min(5) typedef long Positional;
         @min(value = 5) typedef long Named;
         @min(5, INCLUSIVE) typedef long ExplicitDefault;
@@ -253,6 +254,7 @@ fn resolves_single_value_arguments() {
         @range(min = 0, max = 1) typedef long Range;
         @tag("name") struct AllDefaulted {};
         @verbatim(text = "text") struct RequiredLast {};
+        @mark(7) struct UserDefined {};
         "#,
     );
     let single = |name: &str| {
@@ -267,4 +269,5 @@ fn resolves_single_value_arguments() {
     assert_eq!(single("Range"), None);
     assert_eq!(single("AllDefaulted"), None);
     assert_eq!(single("RequiredLast"), None);
+    assert_eq!(single("UserDefined"), None);
 }

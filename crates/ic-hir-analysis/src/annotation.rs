@@ -389,10 +389,11 @@ pub fn resolved_arguments<'a>(ctx: &'a Context, annotation: &'a Ann) -> Vec<Reso
         .collect()
 }
 
-/// Returns the first argument when its parameter is the only one without a default and every
-/// other argument has its default value.
+/// Returns the first argument of a builtin annotation when its parameter is the only one without
+/// a default and every other argument has its default value.
 #[must_use]
 pub fn single_value_argument<'a>(ctx: &Context, annotation: &'a Ann) -> Option<&'a AnnArg> {
+    builtin_annotation_def(ctx, annotation)?;
     let (first, rest) = annotation_parameters(ctx, annotation).split_first()?;
     let (value, others) = annotation.args.split_first()?;
     let is_first = value.ident.name.is_empty() || value.ident.name == first.ident.name;

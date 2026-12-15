@@ -243,6 +243,22 @@ pub fn parent_module(hir: &ResolvedGraph, def_id: DefId) -> Option<DefId> {
     None
 }
 
+pub fn path_root(hir: &ResolvedGraph, def_id: DefId) -> DefId {
+    let mut root = def_id;
+    let mut current = hir.context.type_of(def_id).parent;
+
+    while let Some(id) = current {
+        let def = hir.context.type_of(id);
+        if matches!(def.kind, DefKind::Module(_)) {
+            break;
+        }
+        root = id;
+        current = def.parent;
+    }
+
+    root
+}
+
 pub fn is_exportable(hir: &ResolvedGraph, def_id: DefId) -> bool {
     let def = hir.context.type_of(def_id);
     if def.flags.contains(DefFlags::IS_BUILTIN) {
@@ -410,17 +426,9 @@ fn resolve_default_tys(hir: &ResolvedGraph, def_id: DefId, dep_ids: &mut HashSet
                 resolve_default_ty(hir, &member.ty, member, dep_ids);
             }
         }
-        DefKind::Interface(interface_ty) => {
-            for def in &interface_ty.definitions {
-                resolve_default_tys(hir, *def, dep_ids);
-            }
-        }
         DefKind::Valuetype(valuetype_ty) => {
             for attrib in &valuetype_ty.attributes {
                 resolve_default_ty(hir, &attrib.ty, attrib, dep_ids);
-            }
-            for def in &valuetype_ty.definitions {
-                resolve_default_tys(hir, *def, dep_ids);
             }
             for member in &valuetype_ty.members {
                 resolve_default_ty(hir, &member.ty, member, dep_ids);
@@ -484,6 +492,31 @@ fn collect_type_info_deps_with_parents(
     }
 }
 
+fn collect_dep_ids(
+    hir: &ResolvedGraph,
+    def_id: DefId,
+    deferred: &BTreeSet<DefId>,
+    dep_ids: &mut HashSet<DefId>,
+) {
+    let mut def_deps = hir.context.deps(def_id);
+
+    collect_type_info_deps_with_parents(hir, def_id, &mut def_deps);
+    resolve_deferred_aliases(hir, def_id, deferred, &mut def_deps);
+    resolve_default_tys(hir, def_id, &mut def_deps);
+
+    dep_ids.extend(def_deps);
+
+    let nested = match &hir.context.type_of(def_id).kind {
+        DefKind::Interface(interface_ty) => &interface_ty.definitions,
+        DefKind::Valuetype(valuetype_ty) => &valuetype_ty.definitions,
+        _ => return,
+    };
+
+    for &nested_id in nested {
+        collect_dep_ids(hir, nested_id, deferred, dep_ids);
+    }
+}
+
 fn collect_module_imports(
     ctx: &ImportCollectorCtx,
     def_id: DefId,
@@ -492,11 +525,8 @@ fn collect_module_imports(
     source_filename_fn: &impl Fn(DefId) -> Option<String>,
     context: &mut ImportContext,
 ) {
-    let mut dep_ids = ctx.hir.context.deps(def_id);
-
-    collect_type_info_deps_with_parents(ctx.hir, def_id, &mut dep_ids);
-    resolve_deferred_aliases(ctx.hir, def_id, deferred, &mut dep_ids);
-    resolve_default_tys(ctx.hir, def_id, &mut dep_ids);
+    let mut dep_ids = HashSet::new();
+    collect_dep_ids(ctx.hir, def_id, deferred, &mut dep_ids);
 
     for dep_id in dep_ids {
         if !is_exportable(ctx.hir, dep_id) {
@@ -509,17 +539,18 @@ fn collect_module_imports(
 
         let dep_module = module_path_fn(dep_id);
         if dep_module == ctx.current_module || dep_module.is_empty() {
-            if context.file_imports.contains_key(&dep_id) {
+            let root_id = path_root(ctx.hir, dep_id);
+            if context.file_imports.contains_key(&root_id) || ctx.local_defs.contains(&root_id) {
                 continue;
             }
 
-            if let Some(dep_filename) = source_filename_fn(dep_id) {
+            if let Some(dep_filename) = source_filename_fn(root_id) {
                 let dep_types_file = format!("_{dep_filename}");
                 let depth = ctx.current_module.len() - dep_module.len();
 
                 if dep_types_file != ctx.types_filename || depth > 0 {
-                    let dep_def = ctx.hir.context.type_of(dep_id);
-                    let type_name = dep_def.ident.name.clone();
+                    let root_def = ctx.hir.context.type_of(root_id);
+                    let type_name = root_def.ident.name.clone();
                     let has_collision = ctx
                         .local_defs
                         .iter()
@@ -532,7 +563,7 @@ fn collect_module_imports(
                     };
 
                     context.file_imports.insert(
-                        dep_id,
+                        root_id,
                         FileImport {
                             depth,
                             types_file: dep_types_file,
@@ -646,7 +677,7 @@ pub fn collect_imports(
     };
 
     for &def_id in defs {
-        collect_stdlib_imports(hir, def_id, &mut imports);
+        collect_stdlib_imports(hir, def_id, deferred, &mut imports);
         collect_module_imports(
             &ctx,
             def_id,
@@ -662,10 +693,56 @@ pub fn collect_imports(
 
 struct StdlibVisitor<'a> {
     context: &'a Context,
+    deferred: &'a BTreeSet<DefId>,
     stdlib: Stdlib,
 }
 
 impl StdlibVisitor<'_> {
+    fn visit_type_info_ty(&mut self, ty: &Ty) {
+        let resolved = self.context.resolve_ty(ty);
+
+        if let TyKind::Adt(id) = ty.kind
+            && self.deferred.contains(&id)
+            && !matches!(resolved.kind, TyKind::Primitive(_))
+        {
+            self.visit_value_ty(&resolved);
+        }
+
+        match &resolved.kind {
+            TyKind::Array { ty, .. } | TyKind::Sequence { ty, .. } => self.visit_type_info_ty(ty),
+            TyKind::Map { key, elem, .. } => {
+                self.visit_type_info_ty(key);
+                self.visit_type_info_ty(elem);
+            }
+            _ => {}
+        }
+    }
+
+    fn visit_value_ty(&mut self, ty: &Ty) {
+        self.visit_stdlib_ty(ty);
+
+        match &ty.kind {
+            TyKind::Array { ty, .. } | TyKind::Sequence { ty, .. } => self.visit_value_ty(ty),
+            TyKind::Map { key, elem, .. } => {
+                self.visit_value_ty(key);
+                self.visit_value_ty(elem);
+            }
+            _ => {}
+        }
+    }
+
+    fn visit_stdlib_ty(&mut self, ty: &Ty) {
+        match &ty.kind {
+            TyKind::Primitive(PrimitiveTy::Float128) | TyKind::Fixed => {
+                self.stdlib.decimal = true;
+            }
+            TyKind::Any => {
+                self.stdlib.typing = true;
+            }
+            _ => {}
+        }
+    }
+
     fn visit_field_default<M>(&mut self, ty: &Ty, member: &M)
     where
         M: MemberLike + DefaultTarget,
@@ -739,6 +816,20 @@ impl<'a> ic_hir::visit::Visitor<'a> for StdlibVisitor<'a> {
 
     fn visit_def(&mut self, def: &'a ic_hir::hir::Def) {
         match &def.kind {
+            DefKind::Struct(_) | DefKind::Except(_) | DefKind::Valuetype(_) => {
+                for member in collect_all_members(self.context, def.id) {
+                    self.visit_type_info_ty(member.ty());
+                }
+            }
+            DefKind::Union(union_ty) => {
+                for variant in &union_ty.variants {
+                    self.visit_type_info_ty(&variant.ty);
+                }
+            }
+            _ => {}
+        }
+
+        match &def.kind {
             DefKind::Struct(_) | DefKind::Except(_) => {
                 self.stdlib.builtins = true;
                 self.stdlib.cache = true;
@@ -801,16 +892,7 @@ impl<'a> ic_hir::visit::Visitor<'a> for StdlibVisitor<'a> {
     }
 
     fn visit_ty(&mut self, ty: &'a Ty) {
-        let resolved = self.context.resolve_ty(ty);
-        match &resolved.kind {
-            TyKind::Primitive(PrimitiveTy::Float128) | TyKind::Fixed => {
-                self.stdlib.decimal = true;
-            }
-            TyKind::Any => {
-                self.stdlib.typing = true;
-            }
-            _ => {}
-        }
+        self.visit_stdlib_ty(&self.context.resolve_ty(ty));
         ic_hir::visit::walk_ty(self, ty);
     }
 
@@ -820,10 +902,16 @@ impl<'a> ic_hir::visit::Visitor<'a> for StdlibVisitor<'a> {
     }
 }
 
-fn collect_stdlib_imports(hir: &ResolvedGraph, def_id: DefId, imports: &mut Imports) {
+fn collect_stdlib_imports(
+    hir: &ResolvedGraph,
+    def_id: DefId,
+    deferred: &BTreeSet<DefId>,
+    imports: &mut Imports,
+) {
     let def = hir.context.definitions.get(def_id);
     let mut visitor = StdlibVisitor {
         context: &hir.context,
+        deferred,
         stdlib: std::mem::take(&mut imports.stdlib),
     };
     visitor.visit_def(def);

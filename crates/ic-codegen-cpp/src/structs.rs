@@ -340,16 +340,15 @@ impl CppGen<'_> {
                 let member_name = &member.name();
                 if is_external(&self.hir.context, member) {
                     if i < all_members.len() - 1 {
-                        w!(w, "if (!this->", member_name, " || !a_other.", member_name, ") {\n");
-                        w!(w, "if (this->", member_name, ".get() < a_other.", member_name, ".get()) { return true; }\n");
-                        w!(w, "if (a_other.", member_name, ".get() < this->", member_name, ".get()) { return false; }\n");
-                        w!(w, "} else {\n");
+                        w!(w, "if (this->", member_name, " && a_other.", member_name, ") {\n");
                         w!(w, "if (*this->", member_name, " < *a_other.", member_name, ") { return true; }\n");
                         w!(w, "if (*a_other.", member_name, " < *this->", member_name, ") { return false; }\n");
+                        w!(w, "} else if (this->", member_name, " || a_other.", member_name, ") {\n");
+                        w!(w, "return !this->", member_name, ";\n");
                         w!(w, "}\n");
                     } else {
                         w!(w, "if (!this->", member_name, " || !a_other.", member_name, ") {\n");
-                        w!(w, "return this->", member_name, ".get() < a_other.", member_name, ".get();\n");
+                        w!(w, "return !this->", member_name, " && a_other.", member_name, ";\n");
                         w!(w, "}\n");
                         w!(w, "return *this->", member_name, " < *a_other.", member_name, ";\n");
                     }
@@ -369,10 +368,10 @@ impl CppGen<'_> {
         for member in all_members {
             let member_name = &member.name();
             if is_external(&self.hir.context, member) {
-                w!(w, "if (!this->", member_name, " || !a_other.", member_name, ") {\n");
-                w!(w, "if (!(this->", member_name, ".get() == a_other.", member_name, ".get())) { return false; }\n");
-                w!(w, "} else {\n");
+                w!(w, "if (this->", member_name, " && a_other.", member_name, ") {\n");
                 w!(w, "if (!(*this->", member_name, " == *a_other.", member_name, ")) { return false; }\n");
+                w!(w, "} else if (this->", member_name, " || a_other.", member_name, ") {\n");
+                w!(w, "return false;\n");
                 w!(w, "}\n");
             } else {
                 w!(w, "if (!(this->", member_name, " == a_other.", member_name, ")) { return false; }\n");
@@ -422,7 +421,12 @@ impl CppGen<'_> {
         }
         for member in all_members {
             if is_external(&self.hir.context, member) {
-                w!(w, member.name(), " = a_other.", member.name(), " ? std::make_unique<", self.cpp_type(member.ty(), None), ">(*a_other.", member.name(), ") : nullptr;\n");
+                w!(
+                    w,
+                    member.name(), " = a_other.", member.name(),
+                    " ? std::make_unique<", self.cpp_type(member.ty(), None),
+                    ">(*a_other.", member.name(), ") : nullptr;\n",
+                );
             } else {
                 w!(w, member.name(), " = a_other.", member.name(), ";\n");
             }
@@ -435,7 +439,12 @@ impl CppGen<'_> {
         }
         for member in all_members {
             if is_external(&self.hir.context, member) {
-                w!(w, member.name(), " = a_other.", member.name(), " ? std::make_unique<", self.cpp_type(member.ty(), None), ">(*a_other.", member.name(), ") : nullptr;\n");
+                w!(
+                    w,
+                    member.name(), " = a_other.", member.name(),
+                    " ? std::make_unique<", self.cpp_type(member.ty(), None),
+                    ">(*a_other.", member.name(), ") : nullptr;\n",
+                );
             } else {
                 w!(w, member.name(), " = a_other.", member.name(), ";\n");
             }

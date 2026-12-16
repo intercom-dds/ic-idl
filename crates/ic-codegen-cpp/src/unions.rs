@@ -530,7 +530,7 @@ impl CppGen<'_> {
                 w!(w, "return false;\n");
             } else if is_external(&self.hir.context, variant) {
                 w!(w, "if (!this->", variant, "() || !a_other.", variant, "()) {\n");
-                w!(w, "return this->", variant, "().get() < a_other.", variant, "().get();\n");
+                w!(w, "return !this->", variant, "() && a_other.", variant, "();\n");
                 w!(w, "}\n");
                 w!(w, "return *this->", variant, "() < *a_other.", variant, "();\n");
             } else {
@@ -553,7 +553,7 @@ impl CppGen<'_> {
                 w!(w, "return true;\n");
             } else if is_external(&self.hir.context, variant) {
                 w!(w, "if (!this->", variant, "() || !a_other.", variant, "()) {\n");
-                w!(w, "return this->", variant, "().get() == a_other.", variant, "().get();\n");
+                w!(w, "return !this->", variant, "() && !a_other.", variant, "();\n");
                 w!(w, "}\n");
                 w!(w, "return *this->", variant, "() == *a_other.", variant, "();\n");
             } else {

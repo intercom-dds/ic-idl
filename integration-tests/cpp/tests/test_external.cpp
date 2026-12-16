@@ -33,11 +33,15 @@
 #include <optional>
 #include <sstream>
 #include <stdexcept>
+#include <string>
 
+#include "annotations.h"
 #include "unions.h"
 
 namespace {
 
+using annotation_types::NestedStruct;
+using annotation_types::SharedRefs;
 using union_types::ExternalData;
 using union_types::StructDefaults;
 using ExternalUnion = union_types::DefaultCaseExternalVariant;
@@ -45,6 +49,13 @@ using ExternalUnion = union_types::DefaultCaseExternalVariant;
 StructDefaults make_struct(std::optional<int32_t> a_external, int32_t a_last) {
     return StructDefaults(
         1, a_external ? std::make_unique<ExternalData>(*a_external) : nullptr, a_last
+    );
+}
+
+SharedRefs make_refs(std::optional<int32_t> a_last) {
+    return SharedRefs(
+        std::make_unique<std::string>("same"),
+        a_last ? std::make_unique<NestedStruct>(*a_last, 0) : nullptr
     );
 }
 
@@ -94,6 +105,21 @@ TEST_CASE("external_member_comparison" * doctest::test_suite("external")) {
     CHECK(make_struct(std::nullopt, 1) != make_struct(5, 1));
     CHECK(make_struct(std::nullopt, 2) < make_struct(5, 1));
     CHECK_FALSE(make_struct(5, 1) < make_struct(std::nullopt, 2));
+}
+
+TEST_CASE("external_last_member_comparison" * doctest::test_suite("external")) {
+    CHECK(make_refs(5) == make_refs(5));
+    CHECK(make_refs(5) != make_refs(6));
+    CHECK(make_refs(5) < make_refs(6));
+    CHECK_FALSE(make_refs(6) < make_refs(5));
+
+    CHECK(make_refs(std::nullopt) == make_refs(std::nullopt));
+    CHECK_FALSE(make_refs(std::nullopt) < make_refs(std::nullopt));
+
+    CHECK(make_refs(std::nullopt) != make_refs(5));
+    CHECK(make_refs(5) != make_refs(std::nullopt));
+    CHECK(make_refs(std::nullopt) < make_refs(5));
+    CHECK_FALSE(make_refs(5) < make_refs(std::nullopt));
 }
 
 TEST_CASE("external_member_serialize_null" * doctest::test_suite("external")) {

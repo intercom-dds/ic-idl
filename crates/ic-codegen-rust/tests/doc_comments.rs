@@ -56,7 +56,7 @@ fn generate_rust(idl: &str) -> String {
 
     let hir = ic_hir_xform::type_flags::transform(hir);
 
-    let files = codegen_rust(&hir, RustOptions::default());
+    let files = codegen_rust(&hir, None, RustOptions::default());
 
     files
         .into_iter()

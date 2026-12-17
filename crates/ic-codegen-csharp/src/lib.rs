@@ -183,9 +183,10 @@ pub fn transform_csharp(
 pub fn codegen_csharp(
     hir: &ic_hir::ResolvedGraph,
     source_map: &ic_vfs::SourceMap,
+    header_file: Option<&str>,
     options: CSharpOptions,
 ) -> Vec<File> {
     let hir = transform_csharp(hir, &options);
-    let generator = codegen::CSharpGen::new(&hir, source_map, options);
+    let generator = codegen::CSharpGen::new(&hir, source_map, header_file, options);
     generator.generate()
 }

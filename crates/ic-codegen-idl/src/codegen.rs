@@ -49,16 +49,30 @@ const ANNOTATION_INLINE_MAX_WIDTH: usize = 72;
 pub struct IdlGen<'a> {
     hir: &'a ResolvedGraph,
     source_map: &'a SourceMap,
+    header_file: Option<&'a str>,
     options: IdlOptions,
 }
 
 impl<'a> IdlGen<'a> {
     #[must_use]
-    pub fn new(hir: &'a ResolvedGraph, source_map: &'a SourceMap, options: IdlOptions) -> Self {
+    pub fn new(
+        hir: &'a ResolvedGraph,
+        source_map: &'a SourceMap,
+        header_file: Option<&'a str>,
+        options: IdlOptions,
+    ) -> Self {
         Self {
             hir,
             source_map,
+            header_file,
             options,
+        }
+    }
+
+    fn emit_header(&self, w: &mut Twine) {
+        if let Some(header_file) = self.header_file {
+            w.comment(header_file);
+            w!(w, "\n");
         }
     }
 
@@ -721,6 +735,7 @@ impl<'a> IdlGen<'a> {
                 .unwrap();
 
             let mut w = Twine::new();
+            self.emit_header(&mut w);
             if self.options.idl_legacy {
                 let guard = file_name.to_uppercase().replace(['.', '-'], "_");
                 w!(w, "#ifndef ", guard, "\n");

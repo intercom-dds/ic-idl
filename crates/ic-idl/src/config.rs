@@ -220,6 +220,10 @@ pub struct Options {
     #[option(long)]
     pub ignore_comments: bool,
 
+    /// Embed a file as a header at the start of generated files
+    #[option(long, arg = "path")]
+    pub file_header: Option<PathBuf>,
+
     /// Error output format: detailed, short or json
     #[option(long, arg = "fmt")]
     pub error_format: ErrorFormat,

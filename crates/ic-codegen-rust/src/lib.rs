@@ -101,15 +101,19 @@ impl Default for RustOptions {
 }
 
 #[must_use]
-pub fn codegen_rust(hir: &ic_hir::ResolvedGraph, options: RustOptions) -> Vec<File> {
+pub fn codegen_rust(
+    hir: &ic_hir::ResolvedGraph,
+    header_file: Option<&str>,
+    options: RustOptions,
+) -> Vec<File> {
     let (hir, original_hir) = prepare_hir(hir, options);
-    codegen::RustGen::new(&hir, &original_hir, options).generate()
+    codegen::RustGen::new(&hir, &original_hir, header_file, options).generate()
 }
 
 #[must_use]
 pub fn codegen_rust_inline(hir: &ic_hir::ResolvedGraph, options: RustOptions) -> String {
     let (hir, original_hir) = prepare_hir(hir, options);
-    codegen::RustGen::new(&hir, &original_hir, options).generate_inline()
+    codegen::RustGen::new(&hir, &original_hir, None, options).generate_inline()
 }
 
 #[must_use]

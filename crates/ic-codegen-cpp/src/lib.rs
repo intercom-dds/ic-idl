@@ -174,8 +174,9 @@ pub fn transform_cpp(hir: &ic_hir::ResolvedGraph) -> ic_hir::ResolvedGraph {
 pub fn codegen_cpp(
     hir: &ic_hir::ResolvedGraph,
     source_map: &ic_vfs::SourceMap,
+    header_file: Option<&str>,
     options: CppOptions,
 ) -> Vec<File> {
     let mapped = transform_cpp(hir);
-    CppGen::new(&mapped, hir, source_map, options).generate()
+    CppGen::new(&mapped, hir, source_map, header_file, options).generate()
 }

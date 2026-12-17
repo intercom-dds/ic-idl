@@ -66,6 +66,16 @@ impl PyWriter {
         }
     }
 
+    pub fn comment(&mut self, text: &str) {
+        for line in text.lines() {
+            self.printer.text("#");
+            if !line.is_empty() {
+                self.printer.text(" ").text(line);
+            }
+            self.printer.endl();
+        }
+    }
+
     pub fn indent(&mut self) {
         self.printer.indent();
     }

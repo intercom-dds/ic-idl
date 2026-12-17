@@ -97,6 +97,7 @@ pub type PythonTypeInfoCallback<'cb> = &'cb mut dyn FnMut(&mut writer::PyWriter,
 pub fn codegen_python_with_type_info_cb(
     hir: &ic_hir::ResolvedGraph,
     source_map: &ic_vfs::SourceMap,
+    header_file: Option<&str>,
     options: PythonOptions,
     type_info_cb: Option<PythonTypeInfoCallback>,
 ) -> Vec<File> {
@@ -113,7 +114,14 @@ pub fn codegen_python_with_type_info_cb(
     };
 
     let transformed_hir = rename::transform(hir.clone(), &target);
-    let generator = codegen::PyGen::new(&transformed_hir, hir, source_map, options, type_info_cb);
+    let generator = codegen::PyGen::new(
+        &transformed_hir,
+        hir,
+        source_map,
+        header_file,
+        options,
+        type_info_cb,
+    );
     generator.generate()
 }
 
@@ -121,7 +129,8 @@ pub fn codegen_python_with_type_info_cb(
 pub fn codegen_python(
     hir: &ic_hir::ResolvedGraph,
     source_map: &ic_vfs::SourceMap,
+    header_file: Option<&str>,
     options: PythonOptions,
 ) -> Vec<File> {
-    codegen_python_with_type_info_cb(hir, source_map, options, None)
+    codegen_python_with_type_info_cb(hir, source_map, header_file, options, None)
 }

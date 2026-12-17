@@ -31,6 +31,10 @@ mod writer;
 use ic_emit::File;
 
 #[must_use]
-pub fn codegen_xml(hir: &ic_hir::ResolvedGraph, source_map: &ic_vfs::SourceMap) -> Vec<File> {
-    codegen::XmlGen::new(hir, source_map).generate()
+pub fn codegen_xml(
+    hir: &ic_hir::ResolvedGraph,
+    source_map: &ic_vfs::SourceMap,
+    header_file: Option<&str>,
+) -> Vec<File> {
+    codegen::XmlGen::new(hir, source_map, header_file).generate()
 }

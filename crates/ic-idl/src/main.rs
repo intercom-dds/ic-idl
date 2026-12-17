@@ -27,7 +27,7 @@
 
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
-use std::{backtrace, io, panic};
+use std::{backtrace, fs, io, panic};
 
 use ic_cli::color::Colorize as _;
 use ic_cli::{Command, ParseError};
@@ -197,8 +197,31 @@ fn try_compile(options: CompilerOptions) {
         println!("{tree}");
     }
 
+    // Read file header if provided
+    let file_header = compiler
+        .options()
+        .file_header
+        .as_ref()
+        .map(
+            |file_header_path| match fs::read_to_string(file_header_path) {
+                Ok(file_header) => file_header,
+                Err(err) => {
+                    report_error(
+                        compiler.options().error_format,
+                        &format!("Failed to open file header: {err}"),
+                    );
+                    std::process::exit(1);
+                }
+            },
+        );
+
     // Generate code using backends (they will convert HIR to ptree as needed)
-    let generated = match generate_code(compiler.options(), &hir, compiler.source_map()) {
+    let generated = match generate_code(
+        compiler.options(),
+        &hir,
+        compiler.source_map(),
+        file_header.as_deref(),
+    ) {
         Ok(files) => files,
         Err(e) => {
             report_error(
@@ -300,27 +323,28 @@ fn generate_code(
     options: &CompilerOptions,
     hir: &ic_hir::ResolvedGraph,
     vfs: &ic_vfs::SourceMap,
+    file_header: Option<&str>,
 ) -> Result<Vec<File>, util::Error> {
     let _codegen_span = info_span!("codegen").entered();
     let mut generated = vec![];
 
     backends! {
         generated, options;
-        c_out, "c" => ic_codegen_c::codegen_c(hir, vfs, options.c.clone());
-        cpp_out, "cpp" => ic_codegen_cpp::codegen_cpp(hir, vfs, options.cpp.clone());
-        csharp_out, "csharp" => ic_codegen_csharp::codegen_csharp(hir, vfs, options.csharp);
-        rust_out, "rust" => ic_codegen_rust::codegen_rust(hir, options.rust);
-        python_out, "python" => ic_codegen_python::codegen_python(hir, vfs, options.python.clone());
-        idl_out, "idl" => ic_codegen_idl::codegen_idl(hir, vfs, options.idl);
-        java_out, "java" => ic_codegen_java::codegen_java(hir, options.java.clone());
+        c_out, "c" => ic_codegen_c::codegen_c(hir, vfs, file_header, options.c.clone());
+        cpp_out, "cpp" => ic_codegen_cpp::codegen_cpp(hir, vfs, file_header, options.cpp.clone());
+        csharp_out, "csharp" => ic_codegen_csharp::codegen_csharp(hir, vfs, file_header, options.csharp);
+        rust_out, "rust" => ic_codegen_rust::codegen_rust(hir, file_header, options.rust);
+        python_out, "python" => ic_codegen_python::codegen_python(hir, vfs, file_header, options.python.clone());
+        idl_out, "idl" => ic_codegen_idl::codegen_idl(hir, vfs, file_header, options.idl);
+        java_out, "java" => ic_codegen_java::codegen_java(hir, file_header, options.java.clone());
         json_out, "json" => ic_codegen_json::codegen_json(hir, vfs);
         json_schema_out, "json_schema" => {
             ic_codegen_json_schema::codegen_schema(hir, vfs, options.json_schema.clone())
         };
-        xml_out, "xml" => ic_codegen_xml::codegen_xml(hir, vfs);
-        proto_out, "proto" => ic_codegen_protobuf::codegen_proto(hir, options.proto.clone());
+        xml_out, "xml" => ic_codegen_xml::codegen_xml(hir, vfs, file_header);
+        proto_out, "proto" => ic_codegen_protobuf::codegen_proto(hir, file_header, options.proto.clone());
         typescript_out, "typescript"  => {
-            ic_codegen_typescript::codegen_typescript(hir, options.typescript.clone())
+            ic_codegen_typescript::codegen_typescript(hir, file_header, options.typescript.clone())
         };
     }
 

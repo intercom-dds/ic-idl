@@ -89,34 +89,45 @@ pub(crate) struct RustGen<'a> {
     pub(crate) hir: &'a ResolvedGraph,
     pub(crate) original_hir: &'a ResolvedGraph,
     pub(crate) options: RustOptions,
+    header_file: Option<&'a str>,
 }
 
 impl<'a> RustGen<'a> {
     pub fn new(
         hir: &'a ResolvedGraph,
         original_hir: &'a ResolvedGraph,
+        header_file: Option<&'a str>,
         options: RustOptions,
     ) -> Self {
         Self {
             hir,
             original_hir,
             options,
+            header_file,
         }
     }
 
     pub fn generate(&self) -> Vec<File> {
         let root = self.generate_module();
         let mut files = vec![];
-        Self::emit_module(root, &mut files, "");
+        self.emit_module(root, &mut files, "");
         files
     }
 
     pub fn generate_inline(&self) -> String {
         let root = self.generate_module();
         let mut output = Twine::new();
-        w!(output, GENERATED_HEADER);
+        self.emit_header(&mut output);
         Self::emit_module_inline(root, &mut output);
         output.finish()
+    }
+
+    fn emit_header(&self, w: &mut Twine) {
+        w!(w, GENERATED_HEADER);
+        if let Some(header_file) = self.header_file {
+            w.comment(header_file);
+            w!(w, "\n");
+        }
     }
 
     fn generate_module(&self) -> Module {
@@ -130,9 +141,10 @@ impl<'a> RustGen<'a> {
         root
     }
 
-    fn emit_module(module: Module, files: &mut Vec<File>, path: &str) {
-        let mut content = String::new();
-        content.push_str(GENERATED_HEADER);
+    fn emit_module(&self, module: Module, files: &mut Vec<File>, path: &str) {
+        let mut header = Twine::new();
+        self.emit_header(&mut header);
+        let mut content = header.finish();
 
         for (name, child) in module.entries {
             content.push_str("pub mod ");
@@ -143,7 +155,7 @@ impl<'a> RustGen<'a> {
             } else {
                 format!("{path}/{name}")
             };
-            Self::emit_module(child, files, &child_path);
+            self.emit_module(child, files, &child_path);
         }
 
         if !content.is_empty() && !content.ends_with("\n\n") {

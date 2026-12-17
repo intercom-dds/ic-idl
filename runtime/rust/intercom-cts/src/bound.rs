@@ -115,7 +115,7 @@ where
     T: AsRef<str>,
 {
     fn exact_len(&self) -> usize {
-        self.0.as_ref().len()
+        self.0.as_ref().encode_utf16().count()
     }
 }
 

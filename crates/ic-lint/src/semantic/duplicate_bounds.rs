@@ -29,7 +29,7 @@ use ic_diagnostic::{Label, error_span};
 use ic_hir::ResolvedGraph;
 use ic_hir::hir::{Ann, AnnParam, Def, DefKind, Member, Ty, TyKind, UnionTy, Variant};
 use ic_hir::visit::Visitor;
-use ic_hir_analysis::annotation::{builtin_annotation, default_annotation};
+use ic_hir_analysis::annotation::builtin_annotation;
 
 use crate::{Category, Lint, LintCtx};
 
@@ -307,7 +307,7 @@ impl<'a> Visitor<'a> for DuplicateBounds<'a> {
 
     fn visit_union(&mut self, _def: &'a Def, data: &'a UnionTy) {
         let local = InheritedAnnotations {
-            default: default_annotation(&self.hir.context, &data.disc),
+            default: builtin_annotation(&self.hir.context, &data.disc.annotations, "default"),
             ..InheritedAnnotations::default()
         };
         self.check_inherited_annotations(&local, &data.disc.ty, "discriminator");

@@ -29,7 +29,8 @@ use std::fmt::Write;
 
 use ic_hir::hir::{Def, DefKind, PrimitiveTy, Ty, TyKind};
 use ic_hir_analysis::annotation::{
-    Extensibility, extensibility, is_external, is_key, is_must_understand, is_nested, is_optional,
+    Extensibility, MemberLike, extensibility, is_external, is_key, is_must_understand, is_nested,
+    is_optional,
 };
 use ic_hir_analysis::member_id::{Autoid, effective_autoid, member_ids};
 

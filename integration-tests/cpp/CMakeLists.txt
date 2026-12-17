@@ -147,6 +147,33 @@ add_custom_target(test
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
 )
 
+idl_generate(
+    LANGUAGE CPP
+    INPUT_IDL ../corpus
+    DESTINATION access_functions
+    FLAGS --access-functions -Wno-any-type
+    OUTPUT_VAR IDL_ACCESS_FUNCTION_OUTPUTS
+)
+
+add_executable(cpp_access_function_tests
+    tests/main.cpp
+    tests/test_access_functions.cpp
+    ${IDL_ACCESS_FUNCTION_OUTPUTS}
+)
+
+target_link_libraries(cpp_access_function_tests PRIVATE
+    ic_idl::ic_cts
+    doctest::doctest
+)
+
+add_custom_target(access_function_test
+    COMMAND cpp_access_function_tests
+    DEPENDS cpp_access_function_tests
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+)
+
+add_dependencies(test access_function_test)
+
 include(CheckCXXSourceCompiles)
 
 set(SAVED_CXX_STANDARD ${CMAKE_CXX_STANDARD})

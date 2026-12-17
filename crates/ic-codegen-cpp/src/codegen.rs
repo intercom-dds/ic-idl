@@ -404,9 +404,74 @@ impl<'a> CppGen<'a> {
         }
     }
 
-    pub(crate) fn emit_member(&self, w: &mut Twine, member: &MemberKind<'a>, def_id: DefId) {
-        let ty_str = self.member_cpp_type(member.ty(), member, def_id);
-        w!(w, ty_str, " ", member.name(), ";\n");
+    pub(crate) fn member_name(&self, member: &MemberKind) -> String {
+        if self.options.access_functions {
+            format!("_m_{}_", member.name())
+        } else {
+            member.name().to_string()
+        }
+    }
+
+    pub(crate) fn accessor_expr(&self, member: &MemberKind) -> String {
+        if self.options.access_functions {
+            format!("{}()", member.name())
+        } else {
+            member.name().to_string()
+        }
+    }
+
+    pub(crate) fn emit_members(&self, decl_w: &mut Twine, impl_w: &mut Twine, def: &Def) {
+        let members = self.collect_members(def.id);
+
+        if self.options.access_functions && !members.is_empty() {
+            for member in &members {
+                self.emit_member_accessors(decl_w, impl_w, def, member);
+            }
+            w!(decl_w, "protected:\n");
+        }
+
+        for member in &members {
+            let ty = self.member_cpp_type(member.ty(), member, def.id);
+            w!(decl_w, ty, " ", self.member_name(member), ";\n");
+        }
+    }
+
+    fn emit_member_accessors(
+        &self,
+        decl_w: &mut Twine,
+        impl_w: &mut Twine,
+        def: &Def,
+        member: &MemberKind,
+    ) {
+        let name = member.name();
+        let member_name = self.member_name(member);
+        let class = self.scoped_name(def.id, None);
+        let ty = self.member_cpp_type(member.ty(), member, def.id);
+
+        let by_ref = is_optional(&self.hir.context, member)
+            || self.should_use_move(member.ty(), Some(member));
+        let (prefix, suffix) = if by_ref { ("const ", "&") } else { ("", "") };
+
+        w!(decl_w, "[[nodiscard]] ", ty, "& ", name, "() { return ", member_name, "; }\n");
+        w!(decl_w, "[[nodiscard]] ", prefix, ty, suffix, " ", name, "() const { return ", member_name, "; }\n");
+
+        w!(decl_w, def, "& ", name, "(", prefix, ty, suffix, " a_value);\n");
+        w!(impl_w, "inline ", class, "& ", class, "::", name, "(", prefix, ty, suffix, " a_value) {\n");
+        if is_external(&self.hir.context, member) {
+            let inner_ty = self.cpp_type(member.ty(), def.id);
+            w!(impl_w, member_name, " = a_value ? std::make_unique<", inner_ty, ">(*a_value) : nullptr;\n");
+        } else {
+            w!(impl_w, member_name, " = a_value;\n");
+        }
+        w!(impl_w, "return *this;\n}\n\n");
+
+        if by_ref {
+            w!(decl_w, def, "& ", name, "(", ty, "&& a_value);\n");
+            w!(impl_w, "inline ", class, "& ", class, "::", name, "(", ty, "&& a_value) {\n");
+            w!(impl_w, member_name, " = std::move(a_value);\n");
+            w!(impl_w, "return *this;\n}\n\n");
+        }
+        w!(decl_w, "\n");
     }
 
     pub(crate) fn emit_member_default(
@@ -929,7 +994,7 @@ impl<'a> CppGen<'a> {
                 w!(w, ",\n");
             }
             first = false;
-            let member_name = format!("s.{}", member.name());
+            let member_name = format!("s.{}", self.accessor_expr(member));
             w!(w, member_name);
         }
         w!(w, "\n");

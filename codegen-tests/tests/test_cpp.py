@@ -166,6 +166,7 @@ def cpp_output_dir(request: pytest.FixtureRequest) -> Path:
         pytest.param(["--no-stream-op"], "c++17", id="no-stream-op"),
         pytest.param(["--char-ptr-constants"], "c++17", id="char-ptr-constants"),
         pytest.param(["--unscoped-enums"], "c++17", id="unscoped-enums"),
+        pytest.param(["--access-functions"], "c++17", id="access-functions"),
         pytest.param(["--use-fmt"], "c++20", id="use-fmt"),
         pytest.param(["--header-only"], "c++17", id="header-only"),
         pytest.param(

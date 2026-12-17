@@ -389,7 +389,7 @@ impl convert::Convert for Unstable {
     }
 }
 
-const DEFAULT_LINTS: &[&str] = &["complex-key", "omitted-in", "prefer-enum-name"];
+const DEFAULT_LINTS: &[&str] = &["omitted-in", "prefer-enum-name"];
 
 /// Try to parse a category name from a string.
 fn parse_category(name: &str) -> Option<Category> {

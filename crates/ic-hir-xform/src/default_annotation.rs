@@ -46,6 +46,7 @@ struct DefaultAnnotation {
     enum_fields: HashMap<DefId, Vec<(i128, DefId)>>,
     typedef_targets: HashMap<DefId, TyKind>,
     const_values: HashMap<DefId, Numeric>,
+    struct_fields: HashMap<DefId, Vec<Ty>>,
     value_annotations: Vec<DefId>,
 }
 
@@ -54,6 +55,7 @@ impl DefaultAnnotation {
         let mut enum_fields = HashMap::new();
         let mut typedef_targets = HashMap::new();
         let mut const_values = HashMap::new();
+        let mut struct_fields = HashMap::new();
         let mut value_annotations = Vec::new();
 
         for (def_id, def) in &context.definitions {
@@ -67,6 +69,9 @@ impl DefaultAnnotation {
                 }
                 DefKind::Const(const_ty) => {
                     const_values.insert(def_id, const_ty.value.clone());
+                }
+                DefKind::Struct(_) => {
+                    struct_fields.insert(def_id, Self::collect_struct_fields(context, def_id));
                 }
                 DefKind::Annotation(_)
                     if def.flags.contains(DefFlags::IS_BUILTIN)
@@ -85,6 +90,7 @@ impl DefaultAnnotation {
             enum_fields,
             typedef_targets,
             const_values,
+            struct_fields,
             value_annotations,
         }
     }
@@ -104,6 +110,18 @@ impl DefaultAnnotation {
             .collect()
     }
 
+    fn collect_struct_fields(context: &Context, def_id: DefId) -> Vec<Ty> {
+        let DefKind::Struct(struct_ty) = &context.base_def_of(def_id).kind else {
+            return Vec::new();
+        };
+
+        let mut fields = struct_ty.parent.as_ref().map_or_else(Vec::new, |parent| {
+            Self::collect_struct_fields(context, parent.def_id)
+        });
+        fields.extend(struct_ty.members.iter().map(|member| member.ty.clone()));
+        fields
+    }
+
     fn resolve_ty_kind<'a>(&'a self, ty: &'a TyKind) -> &'a TyKind {
         if let TyKind::Adt(def_id) = ty
             && let Some(resolved) = self.typedef_targets.get(def_id)
@@ -114,11 +132,49 @@ impl DefaultAnnotation {
     }
 
     fn coerce_numeric(&self, value: &Numeric, target_ty: &Ty) -> Option<Numeric> {
-        match self.resolve_ty_kind(&target_ty.kind) {
-            TyKind::Primitive(primitive) => coerce(value, *primitive),
-            TyKind::Adt(def_id) => self.coerce_int_to_enum(value, *def_id),
-            _ => None,
+        match value {
+            Numeric::Array { ty, values } => Some(Numeric::Array {
+                ty: ty.clone(),
+                values: values.iter().map(|v| self.coerce_element(v, ty)).collect(),
+            }),
+            Numeric::Sequence { ty, values } => Some(Numeric::Sequence {
+                ty: ty.clone(),
+                values: values.iter().map(|v| self.coerce_element(v, ty)).collect(),
+            }),
+            Numeric::Map {
+                key,
+                value,
+                entries,
+            } => Some(Numeric::Map {
+                key: key.clone(),
+                value: value.clone(),
+                entries: entries
+                    .iter()
+                    .map(|(k, v)| (self.coerce_element(k, key), self.coerce_element(v, value)))
+                    .collect(),
+            }),
+            Numeric::Struct { ty, fields } => {
+                let field_types = self.struct_fields.get(ty)?;
+                Some(Numeric::Struct {
+                    ty: *ty,
+                    fields: fields
+                        .iter()
+                        .zip(field_types)
+                        .map(|(v, ty)| self.coerce_element(v, ty))
+                        .collect(),
+                })
+            }
+            _ => match self.resolve_ty_kind(&target_ty.kind) {
+                TyKind::Primitive(primitive) => coerce(value, *primitive),
+                TyKind::Adt(def_id) => self.coerce_int_to_enum(value, *def_id),
+                _ => None,
+            },
         }
+    }
+
+    fn coerce_element(&self, value: &Numeric, ty: &Ty) -> Numeric {
+        self.coerce_numeric(value, ty)
+            .unwrap_or_else(|| value.clone())
     }
 
     fn coerce_int_to_enum(&self, value: &Numeric, def_id: DefId) -> Option<Numeric> {

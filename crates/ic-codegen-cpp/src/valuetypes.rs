@@ -69,10 +69,7 @@ impl CppGen<'_> {
             w!(decl_w, "\n");
         }
 
-        let members = self.collect_members(def.id);
-        for member in &members {
-            self.emit_member(decl_w, member, def.id);
-        }
+        self.emit_members(decl_w, impl_w, def);
 
         w!(decl_w, "};\n\n");
 
@@ -198,7 +195,7 @@ impl CppGen<'_> {
             w!(w, "inline ", qualified_name, "::", valuetype_name, "() :\n");
             w.indent();
             for (i, member) in members.iter().enumerate() {
-                w!(w, member.name());
+                w!(w, self.member_name(member));
                 self.emit_member_default(w, member, def.id);
                 if i < members.len() - 1 {
                     w!(w, ",\n");
@@ -243,9 +240,9 @@ impl CppGen<'_> {
                 w!(w, ",\n\t");
             }
             if self.should_use_move(member.ty(), Some(member)) {
-                w!(w, member.name(), "(std::move(a_", member.name(), "))");
+                w!(w, self.member_name(member), "(std::move(a_", member.name(), "))");
             } else {
-                w!(w, member.name(), "(a_", member.name(), ")");
+                w!(w, self.member_name(member), "(a_", member.name(), ")");
             }
         }
 

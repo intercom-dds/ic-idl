@@ -1,0 +1,15 @@
+---
+source: crates/ic-lint/tests/range_check.rs
+expression: output
+---
+⨯ range-bound: value violates range of type `defaulted`
+  @ test.idl:2:14
+
+ 2 │ @default(5)
+   │          ˆ value violates type range
+ 3 │ typedef long defaulted;
+ 4 │ 
+ 5 │ struct Data {
+ 6 │     @max(3) defaulted value;
+   │      ˆˆˆ `@max` declared here
+ 7 │ };

@@ -1,0 +1,14 @@
+---
+source: crates/ic-lint/tests/range_check.rs
+expression: test_lint_hir(source)
+---
+⨯ range-bound: value violates range of type `baz`
+  @ test.idl:6:5
+
+ 2 │ @min(0.0)
+   │  ˆˆˆ `@min` declared here
+ 3 │ @max(3.1415926535)
+ 4 │ typedef double baz;
+ 5 │ 
+ 6 │ const baz II_XXII = -2.22;
+   │ ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ value violates type range

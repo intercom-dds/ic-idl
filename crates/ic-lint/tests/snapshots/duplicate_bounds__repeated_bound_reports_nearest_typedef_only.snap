@@ -1,0 +1,29 @@
+---
+source: crates/ic-lint/tests/duplicate_bounds.rs
+expression: output
+---
+⨯ duplicate-bounds: @min is already defined on typedef `Base`
+  @ test.idl:3:2
+
+ 2 │ @min(0) typedef long Base;
+   │  ˆˆˆ @min already defined on `Base`
+ 3 │ @min(1) typedef Base Mid;
+   │  ˆˆˆ @min on typedef
+ 4 │ 
+ 5 │ struct Foo {
+
+  ? remove @min from one of the typedefs
+
+⨯ duplicate-bounds: @min is already defined on typedef `Mid`
+  @ test.idl:6:6
+
+ 2 │ @min(0) typedef long Base;
+ 3 │ @min(1) typedef Base Mid;
+   │  ˆˆˆ @min already defined on `Mid`
+ 4 │ 
+ 5 │ struct Foo {
+ 6 │     @min(2) Mid a;
+   │      ˆˆˆ @min on member
+ 7 │ };
+
+  ? remove @min from either the member or the typedef

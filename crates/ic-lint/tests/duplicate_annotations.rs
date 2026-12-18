@@ -158,3 +158,27 @@ struct Foo {
 
     assert!(test_lint_hir(source).is_empty());
 }
+
+#[test]
+fn patterns_of_different_kinds_are_valid() {
+    let source = r#"
+@ext::pattern(value = "^[A-Z]+$", kind = ECMA262)
+@ext::pattern(value = "[A-Z]+", kind = XSD)
+typedef string Code;
+"#;
+
+    assert!(test_lint_hir(source).is_empty());
+}
+
+#[test]
+fn inclusive_and_exclusive_bound_on_same_member() {
+    let source = r"
+struct Foo {
+    @min(1)
+    @min(value = 2, bound = EXCLUSIVE)
+    long value;
+};
+";
+
+    assert_snapshot!(test_lint_hir(source));
+}

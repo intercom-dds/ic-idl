@@ -579,6 +579,7 @@ define_lints! {
         semantic::rpc_supports::RpcSupports,
         semantic::union_case_label_range::UnionCaseLabelRange,
         semantic::unreachable_union_cases::UnreachableUnionCases,
+        semantic::validation_constraint::ValidationConstraint,
         semantic::void_ty::VoidTy,
         semantic::zero_bound::ZeroBound,
         unsupported::any_type::AnyType,

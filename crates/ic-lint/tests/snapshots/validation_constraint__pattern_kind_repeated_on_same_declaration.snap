@@ -1,0 +1,26 @@
+---
+source: crates/ic-lint/tests/validation_constraint.rs
+expression: test_lint_hir(source)
+---
+⨯ validation-constraint: duplicate @ext::pattern(kind = XSD) on typedef
+  @ test.idl:4:2
+
+ 2 │ @ext::pattern(value = "[a-z]+", kind = XSD)
+   │  ˆˆˆˆˆˆˆˆˆˆˆˆ first @ext::pattern(kind = XSD) here
+ 3 │ @ext::pattern(value = "^[a-z]+$", kind = ECMA262)
+ 4 │ @ext::pattern(value = "[A-Z]+", kind = XSD)
+   │  ˆˆˆˆˆˆˆˆˆˆˆˆ duplicate pattern kind
+ 5 │ typedef string Word;
+
+  ? a typedef carries one @ext::pattern per kind
+
+⨯ validation-constraint: duplicate @ext::pattern(kind = PYTHON) on member
+  @ test.idl:8:48
+
+  7 │ struct Foo {
+  8 │     @ext::pattern(value = "a", kind = PYTHON) @ext::pattern(value = "b", kind = PYTHON) string code;
+    │      ˆˆˆˆˆˆˆˆˆˆˆˆ                              ˆˆˆˆˆˆˆˆˆˆˆˆ duplicate pattern kind
+    │      └─ first @ext::pattern(kind = PYTHON) here
+  9 │ };
+
+  ? a member carries one @ext::pattern per kind

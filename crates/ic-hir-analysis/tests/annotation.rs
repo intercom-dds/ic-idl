@@ -28,12 +28,11 @@
 #[path = "../../ic-hir/tests/common/mod.rs"]
 mod common;
 
-use ic_hir::hir::{Def, DefKind, Numeric};
+use ic_hir::hir::{Def, DefKind};
 use ic_hir_analysis::annotation::{
     Extensibility, TryConstruct, bit_bound, default_value, doc, extensibility, is_external, is_key,
     is_must_understand, is_nested, is_newtype, is_non_serialized, is_optional, is_value_type,
-    max_annotation, max_value, min_annotation, min_value, range_annotation, range_values,
-    try_construct, try_construct_annotation,
+    resolved_arguments, single_value_argument, try_construct, try_construct_annotation,
 };
 
 fn def<'a>(hir: &'a ic_hir::ResolvedGraph, name: &str) -> &'a Def {
@@ -88,51 +87,6 @@ fn resolves_definition_properties() {
 }
 
 #[test]
-fn resolves_bounds_annotations() {
-    let hir = common::parse_and_resolve_successfully(
-        r"
-        struct Properties {
-            @MIN(-12) @MAX(12) short limits;
-            @RANGE(max = 24, min = 12) short bounded;
-            long unbounded;
-        };
-        ",
-    );
-
-    let DefKind::Struct(properties) = &def(&hir, "Properties").kind else {
-        panic!("Expected struct")
-    };
-    let limits = &properties.members[0];
-    let bounded = &properties.members[1];
-    let unbounded = &properties.members[2];
-
-    assert_eq!(min_value(&hir.context, limits), Some(&Numeric::Int32(-12)));
-    assert_eq!(max_value(&hir.context, limits), Some(&Numeric::Int32(12)));
-    assert_eq!(
-        min_annotation(&hir.context, limits).unwrap().args[0].value,
-        Numeric::Int32(-12)
-    );
-    assert_eq!(
-        max_annotation(&hir.context, limits).unwrap().args[0].value,
-        Numeric::Int32(12)
-    );
-    assert_eq!(
-        range_values(&hir.context, bounded),
-        Some((&Numeric::Int32(12), &Numeric::Int32(24)))
-    );
-    assert_eq!(
-        range_annotation(&hir.context, bounded).unwrap().args[0].value,
-        Numeric::Int32(12)
-    );
-    assert_eq!(min_value(&hir.context, unbounded), None);
-    assert_eq!(max_value(&hir.context, unbounded), None);
-    assert_eq!(range_values(&hir.context, unbounded), None);
-    assert!(min_annotation(&hir.context, unbounded).is_none());
-    assert!(max_annotation(&hir.context, unbounded).is_none());
-    assert!(range_annotation(&hir.context, unbounded).is_none());
-}
-
-#[test]
 fn resolves_try_construct() {
     let hir = common::parse_and_resolve_successfully(
         r"
@@ -157,77 +111,6 @@ fn resolves_try_construct() {
     assert_eq!(action(3), TryConstruct::UseDefault);
     assert_eq!(action(4), TryConstruct::Discard);
     assert!(try_construct_annotation(&hir.context, &actions.members[4]).is_none());
-}
-
-#[test]
-fn bounds_helpers_preserve_constant_references() {
-    let hir = common::parse_and_resolve_successfully(
-        r"
-        const short LOW = 1;
-        const short HIGH = 12;
-        struct Properties {
-            @min(LOW) @max(HIGH) @range(min = LOW, max = HIGH) short value;
-        };
-        ",
-    );
-
-    let DefKind::Struct(properties) = &def(&hir, "Properties").kind else {
-        panic!("Expected struct")
-    };
-    let member = &properties.members[0];
-    let low = min_value(&hir.context, member).unwrap();
-    let high = max_value(&hir.context, member).unwrap();
-
-    assert!(matches!(low, Numeric::Const(_)));
-    assert!(matches!(high, Numeric::Const(_)));
-    assert_eq!(range_values(&hir.context, member), Some((low, high)));
-    assert_eq!(hir.context.unsigned_value(low), 1);
-    assert_eq!(hir.context.unsigned_value(high), 12);
-}
-
-#[test]
-fn bounds_helpers_ignore_custom_and_inherited_annotations() {
-    let hir = common::parse_and_resolve_successfully(
-        r"
-        module Custom {
-            @annotation min { any value; };
-            @annotation max { any value; };
-            @annotation range { any min; any max; };
-        };
-
-        @min(1) @max(12) @range(min = 1, max = 12)
-        typedef short Bounded;
-
-        struct Properties {
-            Bounded inherited;
-            @Custom::min(1) @Custom::max(12)
-            @Custom::range(min = 1, max = 12) short custom;
-        };
-        ",
-    );
-
-    let alias = def(&hir, "Bounded");
-    assert_eq!(min_value(&hir.context, alias), Some(&Numeric::Int32(1)));
-    assert_eq!(max_value(&hir.context, alias), Some(&Numeric::Int32(12)));
-    assert_eq!(
-        range_values(&hir.context, alias),
-        Some((&Numeric::Int32(1), &Numeric::Int32(12)))
-    );
-
-    let DefKind::Struct(properties) = &def(&hir, "Properties").kind else {
-        panic!("Expected struct")
-    };
-    let inherited = &properties.members[0];
-    let custom = &properties.members[1];
-    assert_eq!(min_value(&hir.context, inherited), None);
-    assert_eq!(max_value(&hir.context, inherited), None);
-    assert_eq!(range_values(&hir.context, inherited), None);
-    assert_eq!(min_value(&hir.context, custom), None);
-    assert_eq!(max_value(&hir.context, custom), None);
-    assert_eq!(range_values(&hir.context, custom), None);
-    assert!(min_annotation(&hir.context, custom).is_none());
-    assert!(max_annotation(&hir.context, custom).is_none());
-    assert!(range_annotation(&hir.context, custom).is_none());
 }
 
 #[test]
@@ -325,4 +208,66 @@ fn resolves_annotation_properties() {
     };
     assert!(is_key(&hir.context, &choice.disc));
     assert!(is_optional(&hir.context, &choice.variants[0]));
+}
+
+#[test]
+fn resolves_argument_names() {
+    let hir = common::parse_and_resolve_successfully(
+        r#"
+        @min(0, EXCLUSIVE) typedef long Positional;
+        @max(bound = EXCLUSIVE, value = 1) typedef long Named;
+        @min(5) typedef long Defaulted;
+        @verbatim("c", BEGIN_FILE, "text") struct Verbatim {};
+        @unknown(x = 1) struct Unknown {};
+        "#,
+    );
+    let arguments = |name: &str| {
+        resolved_arguments(&hir.context, &def(&hir, name).annotations[0])
+            .into_iter()
+            .map(|argument| (argument.name, argument.is_default))
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        arguments("Positional"),
+        [("value", false), ("bound", false)]
+    );
+    assert_eq!(arguments("Named"), [("value", false), ("bound", false)]);
+    assert_eq!(arguments("Defaulted"), [("value", false), ("bound", true)]);
+    assert_eq!(
+        arguments("Verbatim"),
+        [("language", false), ("placement", false), ("text", false)]
+    );
+    assert_eq!(arguments("Unknown"), [("x", false)]);
+}
+
+#[test]
+fn resolves_single_value_arguments() {
+    let hir = common::parse_and_resolve_successfully(
+        r#"
+        @annotation tag { string name default ""; long level default 0; };
+        @annotation mark { long value; boolean enabled default TRUE; };
+        @min(5) typedef long Positional;
+        @min(value = 5) typedef long Named;
+        @min(5, INCLUSIVE) typedef long ExplicitDefault;
+        @min(5, EXCLUSIVE) typedef long Exclusive;
+        @range(min = 0, max = 1) typedef long Range;
+        @tag("name") struct AllDefaulted {};
+        @verbatim(text = "text") struct RequiredLast {};
+        @mark(7) struct UserDefined {};
+        "#,
+    );
+    let single = |name: &str| {
+        single_value_argument(&hir.context, &def(&hir, name).annotations[0])
+            .map(|argument| hir.context.integer_value(&argument.value))
+    };
+
+    assert_eq!(single("Positional"), Some(5));
+    assert_eq!(single("Named"), Some(5));
+    assert_eq!(single("ExplicitDefault"), Some(5));
+    assert_eq!(single("Exclusive"), None);
+    assert_eq!(single("Range"), None);
+    assert_eq!(single("AllDefaulted"), None);
+    assert_eq!(single("RequiredLast"), None);
+    assert_eq!(single("UserDefined"), None);
 }

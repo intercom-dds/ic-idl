@@ -35,6 +35,7 @@ use super::LoweringContext;
 use super::utils::{literal_to_numeric, path_to_string};
 use super::value_items::types_equal;
 use crate::Diagnostics;
+use crate::resolve::LookupOrder;
 
 type Value = ic_expr::Value<DefId>;
 type Expr = ic_expr::Expr<ExprLeaf, ic_syntax::Span>;
@@ -45,7 +46,7 @@ type Error = ArithError<DefId>;
 pub struct ConstEvaluator<'a> {
     pub ctx: &'a mut LoweringContext,
     scope: ScopeId,
-    annotation_scope: Option<ScopeId>,
+    annotation_scope: Option<(ScopeId, LookupOrder)>,
 }
 
 impl<'a> ConstEvaluator<'a> {
@@ -61,11 +62,12 @@ impl<'a> ConstEvaluator<'a> {
         ctx: &'a mut LoweringContext,
         scope: ScopeId,
         ann: ScopeId,
+        order: LookupOrder,
     ) -> Self {
         Self {
             ctx,
             scope,
-            annotation_scope: Some(ann),
+            annotation_scope: Some((ann, order)),
         }
     }
 
@@ -447,7 +449,7 @@ enum ConstPathOutcome {
 struct HirEvalCtx<'a> {
     hir: &'a ic_hir::Context,
     scope: ScopeId,
-    ann_scope: Option<ScopeId>,
+    ann_scope: Option<(ScopeId, LookupOrder)>,
 }
 
 impl EvalContext<ExprLeaf, DefId, ic_syntax::Span> for HirEvalCtx<'_> {

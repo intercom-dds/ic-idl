@@ -136,20 +136,29 @@ pub fn resolve_annotation(ctx: &Context, scope: ScopeId, path: &ic_syntax::Path)
     ctx.scopes.resolve_annotation_path(scope, &segments)
 }
 
-/// Resolve a path, trying `annotation_scope` first (if set) before falling
-/// back to `scope`. Shared by `eval.rs`'s two const-evaluation contexts,
-/// which both need the same annotation-argument-vs-enclosing-scope
-/// resolution policy.
+/// Which scope an annotation argument path is looked up in first. The other scope is the
+/// fallback.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LookupOrder {
+    AnnotationFirst,
+    UseSiteFirst,
+}
+
+/// Resolves a path in `scope` and, if set, in `annotation_scope` in the given order.
 pub fn resolve_with_fallback<'a>(
     ctx: &Context,
     scope: ScopeId,
-    annotation_scope: Option<ScopeId>,
+    annotation_scope: Option<(ScopeId, LookupOrder)>,
     path: &'a ic_syntax::Path,
 ) -> Result<DefId, PathResolutionError<'a>> {
-    if let Some(ann) = annotation_scope {
-        resolve_path(ctx, ann, path).or_else(|_| resolve_path(ctx, scope, path))
-    } else {
-        resolve_path(ctx, scope, path)
+    match annotation_scope {
+        Some((ann, LookupOrder::AnnotationFirst)) => {
+            resolve_path(ctx, ann, path).or_else(|_| resolve_path(ctx, scope, path))
+        }
+        Some((ann, LookupOrder::UseSiteFirst)) => {
+            resolve_path(ctx, scope, path).or_else(|_| resolve_path(ctx, ann, path))
+        }
+        None => resolve_path(ctx, scope, path),
     }
 }
 

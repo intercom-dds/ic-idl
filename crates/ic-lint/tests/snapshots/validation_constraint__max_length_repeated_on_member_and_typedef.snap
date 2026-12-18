@@ -1,0 +1,17 @@
+---
+source: crates/ic-lint/tests/validation_constraint.rs
+assertion_line: 180
+expression: test_lint_hir(source)
+---
+⨯ validation-constraint: @ext::max_length is already defined on typedef `Name`
+  @ test.idl:5:6
+
+ 2 │ @ext::max_length(64) typedef string Name;
+   │  ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ @ext::max_length already defined on `Name`
+ 3 │ 
+ 4 │ struct Foo {
+ 5 │     @ext::max_length(32) Name value;
+   │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ @ext::max_length on member
+ 6 │ };
+
+  ? remove @ext::max_length from either the member or the typedef

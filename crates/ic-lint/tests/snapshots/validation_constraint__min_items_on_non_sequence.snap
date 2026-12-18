@@ -1,0 +1,22 @@
+---
+source: crates/ic-lint/tests/validation_constraint.rs
+assertion_line: 77
+expression: test_lint_hir(source)
+---
+⨯ validation-constraint: @ext::min_items applies only to sequence types
+  @ test.idl:5:6
+
+ 4 │ struct Foo {
+ 5 │     @ext::min_items(1) string a;
+   │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆ target type is not a sequence
+ 6 │     @ext::min_items(1) Numbers b;
+ 7 │ };
+
+⨯ validation-constraint: @ext::min_items applies only to sequence types
+  @ test.idl:6:6
+
+ 4 │ struct Foo {
+ 5 │     @ext::min_items(1) string a;
+ 6 │     @ext::min_items(1) Numbers b;
+   │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆ target type is not a sequence
+ 7 │ };

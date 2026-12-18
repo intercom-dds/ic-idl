@@ -1,0 +1,14 @@
+---
+source: crates/ic-lint/tests/validation_constraint.rs
+assertion_line: 124
+expression: test_lint_hir(source)
+---
+⨯ validation-constraint: @ext::min_length value (9) exceeds the string bound (8)
+  @ test.idl:3:6
+
+ 2 │ struct Foo {
+ 3 │     @ext::min_length(9) string<8> value;
+   │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ no value of the string type can satisfy this
+ 4 │ };
+
+  ? raise the string bound or lower @ext::min_length

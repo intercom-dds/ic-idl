@@ -1,0 +1,13 @@
+---
+source: crates/ic-lint/tests/range_bound.rs
+expression: test_lint_hir(source)
+---
+⨯ range-bound: @min value must be an integer
+  @ test.idl:4:14
+
+ 2 │ module MyModule {
+ 3 │     struct MalformedExclusiveMin {
+ 4 │         @min(value = "not a number", bound = EXCLUSIVE) long value;
+   │              ˆˆˆˆˆ must be an integer
+ 5 │     };
+ 6 │ };

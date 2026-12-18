@@ -99,10 +99,11 @@ impl DefaultTarget for Def {
         &self.annotations
     }
     fn ty(&self) -> Option<&Ty> {
-        let DefKind::Alias(alias_ty) = &self.kind else {
-            return None;
-        };
-        Some(&alias_ty.ty)
+        match &self.kind {
+            DefKind::Alias(alias_ty) => Some(&alias_ty.ty),
+            DefKind::Const(const_ty) => Some(&const_ty.ty),
+            _ => None,
+        }
     }
 }
 

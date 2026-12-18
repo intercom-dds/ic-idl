@@ -1,0 +1,14 @@
+---
+source: crates/ic-lint/tests/range_check.rs
+expression: output
+---
+⨯ range-bound: value violates range of type `bounded`
+  @ test.idl:6:5
+
+ 2 │ @min(0)
+   │  ˆˆˆ `@min` declared here
+ 3 │ @max(10)
+ 4 │ typedef long bounded;
+ 5 │ 
+ 6 │ const bounded NEGATIVE = -1;
+   │ ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ value violates type range

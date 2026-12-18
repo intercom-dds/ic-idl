@@ -228,6 +228,22 @@ union U switch (@default(1) Alias) {
 }
 
 #[test]
+fn valid_single_default_on_discriminator_typedef() {
+    let source = r"
+@default(3) typedef long Tag;
+
+union U switch (Tag) {
+    case 3: long value;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(
+        !output.contains("duplicate-bounds"),
+        "Expected no duplicate-bounds error, got: {output}"
+    );
+}
+
+#[test]
 fn duplicate_default_and_unit_on_typedef() {
     let source = r#"
 @default(1) @unit("m") typedef long Base;

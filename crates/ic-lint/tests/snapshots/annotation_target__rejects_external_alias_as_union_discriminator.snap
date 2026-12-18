@@ -1,0 +1,16 @@
+---
+source: crates/ic-lint/tests/annotation_target.rs
+expression: output
+---
+⨯ annotation-target: `@external` cannot be applied to union discriminators
+  @ test.idl:2:2
+
+ 2 │ @external typedef long ExternalLong;
+   │  ˆˆˆˆˆˆˆˆ invalid annotation target
+ 3 │ 
+ 4 │ union ExternalDisc switch (ExternalLong) {
+   │                            ˆˆˆˆˆˆˆˆˆˆˆˆ used here
+ 5 │     case 1: string value;
+ 6 │ };
+
+  ? the annotation only can be applied to annotation members, struct members, union members, typedefs, exception members or valuetype members

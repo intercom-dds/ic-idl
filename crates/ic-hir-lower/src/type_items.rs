@@ -561,6 +561,11 @@ impl<'ctx> TypeItemProcessor<'ctx> {
                     ident,
                     ty: param_ty,
                     kind: param.kind.unwrap_or(ic_syntax::ParamKind::In),
+                    annotations: convert_annotations(
+                        self.ctx,
+                        &param.meta.annotations,
+                        self.current_scope,
+                    ),
                 }
             })
             .collect();

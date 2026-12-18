@@ -26,6 +26,7 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,16 @@ import pytest
 from conftest import run_codegen
 
 RUNTIME_SRC = Path(__file__).resolve().parents[2] / "runtime" / "python" / "src"
+
+IMPORT_SCRIPT = """
+import importlib
+import sys
+
+sys.path[:0] = sys.argv[1:3]
+for module in sys.argv[3:]:
+    importlib.import_module(module)
+"""
+
 
 @pytest.mark.parametrize(
     "extra_args",
@@ -80,3 +91,30 @@ def test_python(
         timeout=60,
     )
     assert result.returncode == 0, f"ty failed:\n{result.stdout}\n{result.stderr}"
+
+    modules = [
+        ".".join(module_path(file.relative_to(output_dir.parent)))
+        for file in py_files
+        if file.suffix == ".py"
+    ]
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            IMPORT_SCRIPT,
+            str(output_dir.parent.resolve()),
+            str(RUNTIME_SRC),
+            *modules,
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, f"import failed:\n{result.stdout}\n{result.stderr}"
+
+
+def module_path(file: Path) -> tuple[str, ...]:
+    parts = file.with_suffix("").parts
+    return parts[:-1] if parts[-1] == "__init__" else parts

@@ -71,6 +71,23 @@ pub struct FileImport {
 }
 
 impl ImportStyle {
+    pub fn subpackage_import(&self) -> Option<String> {
+        match self {
+            ImportStyle::Relative {
+                module_name,
+                depth: 0,
+                ..
+            } => Some(format!("from . import {module_name}")),
+            ImportStyle::Aliased {
+                module_name,
+                alias,
+                depth: 0,
+                ..
+            } => Some(format!("from . import {module_name} as {alias}")),
+            _ => None,
+        }
+    }
+
     pub fn type_prefix(&self) -> String {
         match self {
             ImportStyle::Relative { type_prefix, .. }
@@ -90,7 +107,11 @@ impl ImportContext {
     pub fn emit(&self, w: &mut PyWriter) {
         let mut relative_imports: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
 
-        for style in self.module_imports.values() {
+        for style in self
+            .module_imports
+            .values()
+            .filter(|style| style.subpackage_import().is_none())
+        {
             match style {
                 ImportStyle::Relative {
                     module_name, depth, ..

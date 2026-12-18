@@ -146,4 +146,17 @@ module forward_declarations {
     valuetype SupportsViaTypedef supports FwdFaceRef {
         public long z;
     };
+
+    // Forward declaration completed in a reopened module
+    module reopened {
+        struct Forward;
+    };
+
+    typedef sequence<reopened::Forward> ReopenedForwardSeq;
+
+    module reopened {
+        struct Forward {
+            long value;
+        };
+    };
 };

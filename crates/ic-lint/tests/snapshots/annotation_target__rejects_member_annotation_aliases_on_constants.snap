@@ -1,0 +1,29 @@
+---
+source: crates/ic-lint/tests/annotation_target.rs
+expression: output
+---
+⨯ annotation-target: `@optional` cannot be applied to constants
+  @ test.idl:2:2
+
+ 2 │ @optional typedef long OptionalLong;
+   │  ˆˆˆˆˆˆˆˆ invalid annotation target
+ 3 │ @range(min = 1, max = 5) typedef long RangeLong;
+ 4 │ 
+ 5 │ const OptionalLong OPTIONAL = 1;
+   │       ˆˆˆˆˆˆˆˆˆˆˆˆ used here
+ 6 │ const RangeLong RANGED = 3;
+
+  ? the annotation only can be applied to annotation members, struct members, union members, typedefs, exception members or valuetype members
+
+⨯ annotation-target: `@range` cannot be applied to constants
+  @ test.idl:3:2
+
+ 2 │ @optional typedef long OptionalLong;
+ 3 │ @range(min = 1, max = 5) typedef long RangeLong;
+   │  ˆˆˆˆˆ invalid annotation target
+ 4 │ 
+ 5 │ const OptionalLong OPTIONAL = 1;
+ 6 │ const RangeLong RANGED = 3;
+   │       ˆˆˆˆˆˆˆˆˆ used here
+
+  ? the annotation only can be applied to annotation members, struct members, union members, typedefs, exception members or valuetype members

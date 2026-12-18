@@ -31,6 +31,7 @@ mod type_info;
 mod types;
 pub mod writer;
 
+pub use codegen::PyGen;
 use ic_cli::Command;
 use ic_emit::File;
 use ic_emit::case::Case;
@@ -91,15 +92,11 @@ pub struct PythonOptions {
     pub py_typed: bool,
 }
 
-pub type PythonTypeInfoCallback<'cb> = &'cb mut dyn FnMut(&mut writer::PyWriter, &ic_hir::hir::Def);
-
 #[must_use]
-pub fn codegen_python_with_type_info_cb(
+pub fn transform_python(
     hir: &ic_hir::ResolvedGraph,
-    source_map: &ic_vfs::SourceMap,
-    options: PythonOptions,
-    type_info_cb: Option<PythonTypeInfoCallback>,
-) -> Vec<File> {
+    options: &PythonOptions,
+) -> ic_hir::ResolvedGraph {
     let convention = if options.no_rename {
         Convention::default()
     } else {
@@ -112,7 +109,19 @@ pub fn codegen_python_with_type_info_cb(
         ..Target::default()
     };
 
-    let transformed_hir = rename::transform(hir.clone(), &target);
+    rename::transform(hir.clone(), &target)
+}
+
+pub type PythonTypeInfoCallback<'cb> = &'cb mut dyn FnMut(&mut writer::PyWriter, &ic_hir::hir::Def);
+
+#[must_use]
+pub fn codegen_python_with_type_info_cb(
+    hir: &ic_hir::ResolvedGraph,
+    source_map: &ic_vfs::SourceMap,
+    options: PythonOptions,
+    type_info_cb: Option<PythonTypeInfoCallback>,
+) -> Vec<File> {
+    let transformed_hir = transform_python(hir, &options);
     let generator = codegen::PyGen::new(&transformed_hir, hir, source_map, options, type_info_cb);
     generator.generate()
 }

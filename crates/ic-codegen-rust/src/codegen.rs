@@ -85,13 +85,14 @@ pub fn file_path(hir: &ResolvedGraph, def_id: DefId) -> PathBuf {
     PathBuf::from(module_file(&module_scope(hir, def_id).join("/")))
 }
 
-pub(crate) struct RustGen<'a> {
+pub struct RustGen<'a> {
     pub(crate) hir: &'a ResolvedGraph,
     pub(crate) original_hir: &'a ResolvedGraph,
     pub(crate) options: RustOptions,
 }
 
 impl<'a> RustGen<'a> {
+    #[must_use]
     pub fn new(
         hir: &'a ResolvedGraph,
         original_hir: &'a ResolvedGraph,
@@ -104,6 +105,7 @@ impl<'a> RustGen<'a> {
         }
     }
 
+    #[must_use]
     pub fn generate(&self) -> Vec<File> {
         let root = self.generate_module();
         let mut files = vec![];
@@ -111,6 +113,7 @@ impl<'a> RustGen<'a> {
         files
     }
 
+    #[must_use]
     pub fn generate_inline(&self) -> String {
         let root = self.generate_module();
         let mut output = Twine::new();

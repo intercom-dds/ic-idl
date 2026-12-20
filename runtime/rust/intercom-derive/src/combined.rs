@@ -59,10 +59,16 @@ pub fn expand_all(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> 
                 }
                 TypeKind::Union => {
                     let type_info = type_descriptor::expand_union_contents(&attrs, variants)?;
+                    let variant_structs = union_impl::expand_variant_structs(&attrs, variants)?;
                     let marshal = union_impl::expand_marshal(&attrs, variants);
                     let unmarshal = union_impl::expand_unmarshal(&attrs, variants);
                     let disc_method = union_impl::expand_disc_method(&attrs, variants);
-                    (type_info, marshal, unmarshal, disc_method)
+                    (
+                        quote! { #variant_structs #type_info },
+                        marshal,
+                        unmarshal,
+                        disc_method,
+                    )
                 }
             }
         }

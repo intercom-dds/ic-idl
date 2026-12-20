@@ -25,9 +25,10 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-use quote::quote;
+use quote::{format_ident, quote};
+use syn::{Ident, Type};
 
-use crate::attrs::{FieldAttrs, VariantAttrs};
+use crate::attrs::{FieldAttrs, TypeAttrs, VariantAttrs};
 
 pub enum TypeKind {
     Enum,
@@ -35,11 +36,45 @@ pub enum TypeKind {
 }
 
 pub fn determine_type_kind(variants: &[VariantAttrs]) -> TypeKind {
-    if variants.iter().any(VariantAttrs::has_fields) {
-        TypeKind::Union
-    } else {
+    if variants.iter().all(VariantAttrs::is_unit) {
         TypeKind::Enum
+    } else {
+        TypeKind::Union
     }
+}
+
+pub fn variant_struct_ident(attrs: &TypeAttrs, variant: &VariantAttrs) -> Ident {
+    format_ident!("__{}_{}_Owned", attrs.ident, variant.ident)
+}
+
+pub fn variant_struct_ref_ident(attrs: &TypeAttrs, variant: &VariantAttrs) -> Ident {
+    format_ident!("__{}_{}_Ref", attrs.ident, variant.ident)
+}
+
+pub fn default_value(ty: &Type) -> proc_macro2::TokenStream {
+    if let Type::Array(array) = ty {
+        let elem = default_value(&array.elem);
+        quote!(::std::array::from_fn(|_| #elem))
+    } else {
+        quote!(<#ty>::default())
+    }
+}
+
+pub fn assign_member_info_indices(variants: &[VariantAttrs]) -> Vec<Option<usize>> {
+    let mut next_idx = 0usize;
+
+    variants
+        .iter()
+        .map(|variant| {
+            if variant.is_unit() {
+                None
+            } else {
+                let idx = next_idx;
+                next_idx += 1;
+                Some(idx)
+            }
+        })
+        .collect()
 }
 
 pub fn assign_member_ids(fields: &[FieldAttrs]) -> Vec<u32> {
@@ -57,6 +92,20 @@ pub fn assign_member_ids(fields: &[FieldAttrs]) -> Vec<u32> {
             }
         })
         .collect()
+}
+
+pub fn expand_discriminant_consts(
+    discriminants: &[proc_macro2::TokenStream],
+) -> (Vec<Ident>, proc_macro2::TokenStream) {
+    let idents: Vec<_> = (0..discriminants.len())
+        .map(|idx| format_ident!("__DISC_{}", idx))
+        .collect();
+
+    let consts = quote! {
+        #(const #idents: i32 = #discriminants;)*
+    };
+
+    (idents, consts)
 }
 
 pub fn assign_variant_discriminants(variants: &[VariantAttrs]) -> Vec<proc_macro2::TokenStream> {

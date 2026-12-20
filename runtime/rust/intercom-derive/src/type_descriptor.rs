@@ -29,8 +29,8 @@
 
 use quote::quote;
 
-use crate::attrs::TypeAttrs;
-use crate::utils::{assign_member_ids, assign_variant_discriminants};
+use crate::attrs::{TypeAttrs, VariantData};
+use crate::utils::{assign_member_ids, assign_variant_discriminants, variant_struct_ident};
 
 pub fn expand_struct_contents(
     attrs: &TypeAttrs,
@@ -144,7 +144,7 @@ fn expand_enum(
             quote! {
                 ::intercom_cts::MemberInfo {
                     name: #variant_name,
-                    member_id: #disc as u32,
+                    member_id: (#disc) as u32,
                     flags: ::intercom_cts::MemberFlag::nil(),
                     type_info: ::intercom_cts::type_info::<#ident>(),
                 }
@@ -184,28 +184,30 @@ fn expand_union(
     let member_info_entries: Vec<_> = variants
         .iter()
         .enumerate()
-        .map(|(idx, variant)| {
+        .filter_map(|(idx, variant)| {
             let variant_name = variant.variant_name();
             let member_id = idx as u32 + 1;
 
-            let field_ty = if let Some(field) = variant.fields.first() {
-                &field.ty
-            } else {
-                return syn::Error::new_spanned(
-                    &variant.ident,
-                    "union variants must have exactly one field",
-                )
-                .to_compile_error();
+            let member_ty = match &variant.data {
+                VariantData::Unit => return None,
+                VariantData::Newtype(field) => {
+                    let field_ty = &field.ty;
+                    quote!(#field_ty)
+                }
+                VariantData::Struct(_) => {
+                    let struct_ident = variant_struct_ident(attrs, variant);
+                    quote!(#struct_ident)
+                }
             };
 
-            quote! {
+            Some(quote! {
                 ::intercom_cts::MemberInfo {
                     name: #variant_name,
                     member_id: #member_id,
                     flags: ::intercom_cts::MemberFlag::nil(),
-                    type_info: ::intercom_cts::type_info::<#field_ty>(),
+                    type_info: ::intercom_cts::type_info::<#member_ty>(),
                 }
-            }
+            })
         })
         .collect();
 

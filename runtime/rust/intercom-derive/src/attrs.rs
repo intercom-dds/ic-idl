@@ -25,8 +25,9 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-use quote::quote;
-use syn::{Data, DeriveInput, Fields, Ident, Lit, Type, Variant};
+use quote::{format_ident, quote};
+use syn::punctuated::Punctuated;
+use syn::{Data, DeriveInput, Fields, Ident, Index, Lit, Member, Token, Type, Variant};
 
 #[derive(Debug, Clone)]
 pub enum Extensibility {
@@ -113,24 +114,8 @@ impl TypeAttrs {
         let data = match &input.data {
             Data::Struct(data_struct) => {
                 let fields = match &data_struct.fields {
-                    Fields::Named(fields) => fields
-                        .named
-                        .iter()
-                        .map(FieldAttrs::from_field)
-                        .collect::<syn::Result<_>>()?,
-                    Fields::Unnamed(fields) => {
-                        if fields.unnamed.len() != 1 {
-                            return Err(syn::Error::new_spanned(
-                                input,
-                                "only newtype tuple structs (single field) are supported",
-                            ));
-                        }
-                        fields
-                            .unnamed
-                            .iter()
-                            .map(FieldAttrs::from_field)
-                            .collect::<syn::Result<_>>()?
-                    }
+                    Fields::Named(fields) => FieldAttrs::from_fields(&fields.named)?,
+                    Fields::Unnamed(fields) => FieldAttrs::from_fields(&fields.unnamed)?,
                     Fields::Unit => {
                         return Err(syn::Error::new_spanned(
                             input,
@@ -219,7 +204,7 @@ impl TypeAttrs {
 
     pub fn is_newtype(&self) -> bool {
         if let TypeData::Struct(fields) = &self.data {
-            fields.len() == 1 && fields[0].ident.is_none()
+            fields.len() == 1 && matches!(fields[0].member, Member::Unnamed(_))
         } else {
             false
         }
@@ -236,7 +221,7 @@ impl TypeAttrs {
 
 #[derive(Clone)]
 pub struct FieldAttrs {
-    pub ident: Option<Ident>,
+    pub member: Member,
     pub ty: Type,
     pub name: Option<String>,
     pub id: Option<u32>,
@@ -246,7 +231,15 @@ pub struct FieldAttrs {
 }
 
 impl FieldAttrs {
-    fn from_field(field: &syn::Field) -> syn::Result<Self> {
+    fn from_fields(fields: &Punctuated<syn::Field, Token![,]>) -> syn::Result<Vec<Self>> {
+        fields
+            .iter()
+            .enumerate()
+            .map(|(index, field)| Self::from_field(index, field))
+            .collect()
+    }
+
+    fn from_field(index: usize, field: &syn::Field) -> syn::Result<Self> {
         let mut name = None;
         let mut id = None;
         let mut key = false;
@@ -282,8 +275,13 @@ impl FieldAttrs {
             })?;
         }
 
+        let member = match &field.ident {
+            Some(ident) => Member::Named(ident.clone()),
+            None => Member::Unnamed(Index::from(index)),
+        };
+
         Ok(FieldAttrs {
-            ident: field.ident.clone(),
+            member,
             ty: field.ty.clone(),
             name,
             id,
@@ -293,12 +291,24 @@ impl FieldAttrs {
         })
     }
 
+    pub fn field_ident(&self) -> Ident {
+        match &self.member {
+            Member::Named(ident) => ident.clone(),
+            Member::Unnamed(index) => format_ident!("field{}", index.index),
+        }
+    }
+
     pub fn field_name(&self) -> String {
-        self.name.clone().unwrap_or_else(|| {
-            self.ident
-                .as_ref()
-                .map_or_else(|| "unnamed".to_string(), std::string::ToString::to_string)
-        })
+        self.name
+            .clone()
+            .unwrap_or_else(|| self.field_ident().to_string())
+    }
+
+    pub fn with_named_member(&self) -> Self {
+        Self {
+            member: Member::Named(self.field_ident()),
+            ..self.clone()
+        }
     }
 
     pub fn is_option_type(&self) -> bool {
@@ -333,9 +343,15 @@ impl FieldAttrs {
     }
 }
 
+pub enum VariantData {
+    Unit,
+    Newtype(Box<FieldAttrs>),
+    Struct(Vec<FieldAttrs>),
+}
+
 pub struct VariantAttrs {
     pub ident: Ident,
-    pub fields: Vec<FieldAttrs>,
+    pub data: VariantData,
     pub name: Option<String>,
     pub disc: Option<syn::Expr>,
 }
@@ -365,23 +381,23 @@ impl VariantAttrs {
             })?;
         }
 
-        let fields = match &variant.fields {
-            Fields::Named(fields) => fields
-                .named
-                .iter()
-                .map(FieldAttrs::from_field)
-                .collect::<syn::Result<_>>()?,
-            Fields::Unnamed(fields) => fields
-                .unnamed
-                .iter()
-                .map(FieldAttrs::from_field)
-                .collect::<syn::Result<_>>()?,
-            Fields::Unit => Vec::new(),
+        let data = match &variant.fields {
+            Fields::Named(fields) => VariantData::Struct(FieldAttrs::from_fields(&fields.named)?),
+            Fields::Unnamed(fields) => {
+                let mut fields = FieldAttrs::from_fields(&fields.unnamed)?;
+
+                if fields.len() == 1 {
+                    VariantData::Newtype(Box::new(fields.remove(0)))
+                } else {
+                    VariantData::Struct(fields)
+                }
+            }
+            Fields::Unit => VariantData::Unit,
         };
 
         Ok(VariantAttrs {
             ident: variant.ident.clone(),
-            fields,
+            data,
             name,
             disc,
         })
@@ -391,7 +407,7 @@ impl VariantAttrs {
         self.name.clone().unwrap_or_else(|| self.ident.to_string())
     }
 
-    pub fn has_fields(&self) -> bool {
-        !self.fields.is_empty()
+    pub fn is_unit(&self) -> bool {
+        matches!(self.data, VariantData::Unit)
     }
 }

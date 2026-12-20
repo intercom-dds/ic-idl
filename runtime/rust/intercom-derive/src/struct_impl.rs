@@ -26,6 +26,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 use quote::quote;
+use syn::Member;
 
 use crate::attrs::{FieldAttrs, TypeAttrs};
 use crate::utils::assign_member_ids;
@@ -48,6 +49,21 @@ pub fn expand_marshal(attrs: &TypeAttrs, fields: &[FieldAttrs]) -> proc_macro2::
         };
     }
 
+    expand_marshal_impl(&quote!(#ident), fields, |member| quote!(&self.#member))
+}
+
+pub fn expand_marshal_ref(
+    self_ty: &proc_macro2::TokenStream,
+    fields: &[FieldAttrs],
+) -> proc_macro2::TokenStream {
+    expand_marshal_impl(self_ty, fields, |member| quote!(self.#member))
+}
+
+fn expand_marshal_impl(
+    self_ty: &proc_macro2::TokenStream,
+    fields: &[FieldAttrs],
+    field_ref: impl Fn(&Member) -> proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
     let serialized_fields: Vec<_> = fields
         .iter()
         .filter(|f| !f.non_serialized)
@@ -60,23 +76,23 @@ pub fn expand_marshal(attrs: &TypeAttrs, fields: &[FieldAttrs]) -> proc_macro2::
         .zip(&member_ids)
         .enumerate()
         .map(|(idx, (field, _))| {
-            let field_ident = field.ident.as_ref().expect("named field");
+            let field_ref = field_ref(&field.member);
             let is_optional = field.is_option_type();
 
             if is_optional {
                 quote! {
-                    state.encode_optional(&MEMBER_INFO[#idx], &self.#field_ident)?;
+                    state.encode_optional(&MEMBER_INFO[#idx], #field_ref)?;
                 }
             } else {
                 quote! {
-                    state.encode_field(&MEMBER_INFO[#idx], &self.#field_ident)?;
+                    state.encode_field(&MEMBER_INFO[#idx], #field_ref)?;
                 }
             }
         })
         .collect();
 
     quote! {
-        impl ::intercom_cts::Marshal for #ident {
+        impl ::intercom_cts::Marshal for #self_ty {
             fn marshal<'a, S>(&self, ar: S) -> ::std::result::Result<S::Ok, S::Error>
             where
                 S: ::intercom_cts::encode::Serializer<'a>,
@@ -121,10 +137,10 @@ pub fn expand_unmarshal(attrs: &TypeAttrs, fields: &[FieldAttrs]) -> proc_macro2
         .zip(&member_ids)
         .enumerate()
         .map(|(idx, (field, _))| {
-            let field_ident = field.ident.as_ref().expect("named field");
+            let member = &field.member;
 
             quote! {
-                state.decode_field(&MEMBER_INFO[#idx], &mut self.#field_ident)?;
+                state.decode_field(&MEMBER_INFO[#idx], &mut self.#member)?;
             }
         })
         .collect();

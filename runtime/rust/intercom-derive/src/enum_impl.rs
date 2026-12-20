@@ -28,7 +28,7 @@
 use quote::quote;
 
 use crate::attrs::{TypeAttrs, VariantAttrs};
-use crate::utils::assign_variant_discriminants;
+use crate::utils::{assign_variant_discriminants, expand_discriminant_consts};
 
 pub fn expand_marshal(attrs: &TypeAttrs, variants: &[VariantAttrs]) -> proc_macro2::TokenStream {
     let ident = &attrs.ident;
@@ -89,15 +89,16 @@ pub fn expand_enum_visitor(
 ) -> proc_macro2::TokenStream {
     let ident = &attrs.ident;
     let discriminants = assign_variant_discriminants(variants);
+    let (disc_idents, disc_consts) = expand_discriminant_consts(&discriminants);
 
     let member_id_arms: Vec<_> = variants
         .iter()
-        .zip(&discriminants)
-        .map(|(variant, disc)| {
+        .zip(&disc_idents)
+        .map(|(variant, disc_ident)| {
             let variant_ident = &variant.ident;
 
             quote! {
-                #disc => Self::#variant_ident,
+                #disc_ident => Self::#variant_ident,
             }
         })
         .collect();
@@ -121,6 +122,8 @@ pub fn expand_enum_visitor(
                 D: ::intercom_cts::decode::Deserializer<'a>,
             {
                 use ::intercom_cts::error::Error as _;
+
+                #disc_consts
 
                 let value = match de.decode_i32()? {
                     #(#member_id_arms)*

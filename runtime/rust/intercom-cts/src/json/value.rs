@@ -529,8 +529,7 @@ impl UnionSerializer<'_> for S {
         Ok(self.0)
     }
 
-    fn encode_null(mut self) -> Result<Self::Ok, Self::Error> {
-        self.0 = Value::Null;
+    fn encode_null(self) -> Result<Self::Ok, Self::Error> {
         Ok(self.0)
     }
 }

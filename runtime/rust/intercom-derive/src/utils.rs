@@ -77,10 +77,10 @@ pub fn assign_member_info_indices(variants: &[VariantAttrs]) -> Vec<Option<usize
         .collect()
 }
 
-pub fn assign_member_ids(fields: &[FieldAttrs]) -> Vec<u32> {
+pub fn assign_member_ids<'a>(fields: impl IntoIterator<Item = &'a FieldAttrs>) -> Vec<u32> {
     let mut next_id = 0u32;
     fields
-        .iter()
+        .into_iter()
         .map(|field| {
             if let Some(id) = field.id {
                 next_id = id + 1;

@@ -1,0 +1,5 @@
+error: cannot specify both `extensibility = "..."` and shorthand flags like `r#final`
+  --> tests/ui/extensibility_and_flag.rs:32:8
+   |
+32 | struct Sample {
+   |        ^^^^^^

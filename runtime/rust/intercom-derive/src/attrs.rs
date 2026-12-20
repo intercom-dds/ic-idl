@@ -25,9 +25,52 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-use quote::{format_ident, quote};
+use std::collections::HashSet;
+
+use quote::{ToTokens, format_ident, quote};
+use syn::ext::IdentExt;
+use syn::meta::ParseNestedMeta;
 use syn::punctuated::Punctuated;
-use syn::{Data, DeriveInput, Fields, Ident, Index, Lit, Member, Token, Type, Variant};
+use syn::{
+    Data, DeriveInput, Expr, ExprLit, Fields, Ident, Index, Lit, LitInt, LitStr, Member, Token,
+    Type, Variant,
+};
+
+use crate::utils::assign_member_ids;
+
+const MAX_MEMBER_ID: u32 = 0x0FFF_FFFF;
+
+fn member_id_range_error(tokens: impl ToTokens) -> syn::Error {
+    syn::Error::new_spanned(tokens, "member id must not exceed `0x0FFFFFFF`")
+}
+
+fn parse_string(meta: &ParseNestedMeta) -> syn::Result<LitStr> {
+    match meta.value()?.parse()? {
+        Expr::Lit(ExprLit {
+            lit: Lit::Str(lit), ..
+        }) => Ok(lit),
+        expr => Err(syn::Error::new_spanned(expr, "expected a string literal")),
+    }
+}
+
+fn parse_integer(meta: &ParseNestedMeta) -> syn::Result<LitInt> {
+    match meta.value()?.parse()? {
+        Expr::Lit(ExprLit {
+            lit: Lit::Int(lit), ..
+        }) => Ok(lit),
+        expr => Err(syn::Error::new_spanned(expr, "expected an integer literal")),
+    }
+}
+
+fn check_repeated(meta: &ParseNestedMeta, seen_keys: &mut HashSet<String>) -> syn::Result<()> {
+    if let Some(ident) = meta.path.get_ident()
+        && !seen_keys.insert(ident.unraw().to_string())
+    {
+        return Err(meta.error("repeated `cts` attribute"));
+    }
+
+    Ok(())
+}
 
 #[derive(Debug, Clone)]
 pub enum Extensibility {
@@ -73,6 +116,13 @@ pub enum TypeData {
 
 impl TypeAttrs {
     pub fn from_derive_input(input: &DeriveInput) -> syn::Result<Self> {
+        if !input.generics.params.is_empty() {
+            return Err(syn::Error::new_spanned(
+                &input.generics,
+                "generic types are not supported",
+            ));
+        }
+
         let mut name = None;
         let mut extensibility = None;
         let mut final_ = false;
@@ -80,24 +130,28 @@ impl TypeAttrs {
         let mut mutable_ = false;
         let mut nested = false;
 
+        let mut seen_keys = HashSet::new();
+
         for attr in &input.attrs {
             if !attr.path().is_ident("cts") {
                 continue;
             }
 
             attr.parse_nested_meta(|meta| {
+                check_repeated(&meta, &mut seen_keys)?;
+
                 if meta.path.is_ident("name") {
-                    let value = meta.value()?;
-                    let s: Lit = value.parse()?;
-                    if let Lit::Str(lit_str) = s {
-                        name = Some(lit_str.value());
-                    }
+                    let lit = parse_string(&meta)?;
+                    name = Some(lit.value());
                 } else if meta.path.is_ident("extensibility") {
-                    let value = meta.value()?;
-                    let s: Lit = value.parse()?;
-                    if let Lit::Str(lit_str) = s {
-                        extensibility = Extensibility::from_str(&lit_str.value());
-                    }
+                    let lit = parse_string(&meta)?;
+                    let Some(value) = Extensibility::from_str(&lit.value()) else {
+                        return Err(syn::Error::new_spanned(
+                            &lit,
+                            "unknown extensibility, expected `final`, `appendable`, or `mutable`",
+                        ));
+                    };
+                    extensibility = Some(value);
                 } else if meta.path.is_ident("final") || meta.path.is_ident("r#final") {
                     final_ = true;
                 } else if meta.path.is_ident("appendable") {
@@ -106,6 +160,8 @@ impl TypeAttrs {
                     mutable_ = true;
                 } else if meta.path.is_ident("nested") {
                     nested = true;
+                } else {
+                    return Err(meta.error("unknown `cts` type attribute"));
                 }
                 Ok(())
             })?;
@@ -126,6 +182,13 @@ impl TypeAttrs {
                 TypeData::Struct(fields)
             }
             Data::Enum(data_enum) => {
+                if data_enum.variants.is_empty() {
+                    return Err(syn::Error::new_spanned(
+                        input,
+                        "empty enums are not supported",
+                    ));
+                }
+
                 let variants = data_enum
                     .variants
                     .iter()
@@ -232,11 +295,33 @@ pub struct FieldAttrs {
 
 impl FieldAttrs {
     fn from_fields(fields: &Punctuated<syn::Field, Token![,]>) -> syn::Result<Vec<Self>> {
-        fields
+        let attrs = fields
             .iter()
             .enumerate()
             .map(|(index, field)| Self::from_field(index, field))
-            .collect()
+            .collect::<syn::Result<Vec<_>>>()?;
+
+        let serialized_fields = fields
+            .iter()
+            .zip(&attrs)
+            .filter(|(_, attrs)| !attrs.non_serialized);
+        let member_ids = assign_member_ids(attrs.iter().filter(|attrs| !attrs.non_serialized));
+        let mut seen_ids = HashSet::new();
+
+        for ((field, _), member_id) in serialized_fields.zip(member_ids) {
+            if member_id > MAX_MEMBER_ID {
+                return Err(member_id_range_error(field));
+            }
+
+            if !seen_ids.insert(member_id) {
+                return Err(syn::Error::new_spanned(
+                    field,
+                    format!("duplicate member id `{member_id}`"),
+                ));
+            }
+        }
+
+        Ok(attrs)
     }
 
     fn from_field(index: usize, field: &syn::Field) -> syn::Result<Self> {
@@ -246,30 +331,38 @@ impl FieldAttrs {
         let mut must_understand = false;
         let mut non_serialized = false;
 
+        let mut seen_keys = HashSet::new();
+
         for attr in &field.attrs {
             if !attr.path().is_ident("cts") {
                 continue;
             }
 
             attr.parse_nested_meta(|meta| {
+                check_repeated(&meta, &mut seen_keys)?;
+
                 if meta.path.is_ident("name") {
-                    let value = meta.value()?;
-                    let s: Lit = value.parse()?;
-                    if let Lit::Str(lit_str) = s {
-                        name = Some(lit_str.value());
-                    }
+                    let lit = parse_string(&meta)?;
+                    name = Some(lit.value());
                 } else if meta.path.is_ident("id") {
-                    let value = meta.value()?;
-                    let lit: Lit = value.parse()?;
-                    if let Lit::Int(lit_int) = lit {
-                        id = Some(lit_int.base10_parse()?);
-                    }
+                    let lit = parse_integer(&meta)?;
+                    let member_id = lit
+                        .base10_parse::<u32>()
+                        .ok()
+                        .filter(|member_id| *member_id <= MAX_MEMBER_ID);
+
+                    let Some(member_id) = member_id else {
+                        return Err(member_id_range_error(&lit));
+                    };
+                    id = Some(member_id);
                 } else if meta.path.is_ident("key") {
                     key = true;
                 } else if meta.path.is_ident("must_understand") {
                     must_understand = true;
                 } else if meta.path.is_ident("non_serialized") {
                     non_serialized = true;
+                } else {
+                    return Err(meta.error("unknown `cts` field attribute"));
                 }
                 Ok(())
             })?;
@@ -361,21 +454,24 @@ impl VariantAttrs {
         let mut name = None;
         let mut disc = None;
 
+        let mut seen_keys = HashSet::new();
+
         for attr in &variant.attrs {
             if !attr.path().is_ident("cts") {
                 continue;
             }
 
             attr.parse_nested_meta(|meta| {
+                check_repeated(&meta, &mut seen_keys)?;
+
                 if meta.path.is_ident("name") {
-                    let value = meta.value()?;
-                    let s: Lit = value.parse()?;
-                    if let Lit::Str(lit_str) = s {
-                        name = Some(lit_str.value());
-                    }
+                    let lit = parse_string(&meta)?;
+                    name = Some(lit.value());
                 } else if meta.path.is_ident("disc") {
                     let value = meta.value()?;
                     disc = Some(value.parse()?);
+                } else {
+                    return Err(meta.error("unknown `cts` variant attribute"));
                 }
                 Ok(())
             })?;

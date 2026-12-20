@@ -1,0 +1,26 @@
+error: duplicate member id `1`
+  --> tests/ui/duplicate_member_id.rs:34:5
+   |
+34 | /     #[cts(id = 1)]
+35 | |     second: u8,
+   | |______________^
+
+error: duplicate member id `2`
+  --> tests/ui/duplicate_member_id.rs:43:5
+   |
+43 | /     #[cts(id = 2)]
+44 | |     third: u8,
+   | |_____________^
+
+error: duplicate member id `3`
+  --> tests/ui/duplicate_member_id.rs:48:33
+   |
+48 | struct Tuple(#[cts(id = 3)] u8, #[cts(id = 3)] u8);
+   |                                 ^^^^^^^^^^^^^^^^^
+
+error: duplicate member id `4`
+  --> tests/ui/duplicate_member_id.rs:55:9
+   |
+55 | /         #[cts(id = 4)]
+56 | |         second: u8,
+   | |__________________^

@@ -1,0 +1,35 @@
+error: expected a string literal
+  --> tests/ui/attribute_value.rs:31:14
+   |
+31 | #[cts(name = 5)]
+   |              ^
+
+error: expected a string literal
+  --> tests/ui/attribute_value.rs:38:18
+   |
+38 |     #[cts(name = 5)]
+   |                  ^
+
+error: expected a string literal
+  --> tests/ui/attribute_value.rs:44:18
+   |
+44 |     #[cts(name = 5)]
+   |                  ^
+
+error: expected an integer literal
+  --> tests/ui/attribute_value.rs:51:16
+   |
+51 |     #[cts(id = "x")]
+   |                ^^^
+
+error: expected a string literal
+  --> tests/ui/attribute_value.rs:56:23
+   |
+56 | #[cts(extensibility = 5)]
+   |                       ^
+
+error: unknown extensibility, expected `final`, `appendable`, or `mutable`
+  --> tests/ui/attribute_value.rs:62:23
+   |
+62 | #[cts(extensibility = "bogus")]
+   |                       ^^^^^^^

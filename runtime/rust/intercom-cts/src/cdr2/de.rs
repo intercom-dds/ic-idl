@@ -584,6 +584,20 @@ pub struct Xcdr2UnionDeserializer<'a, 'de, E: Endian> {
     dheader_end: Option<usize>,
 }
 
+impl<E: Endian> Xcdr2UnionDeserializer<'_, '_, E> {
+    fn skip_to_end(self) -> Result<(), Error> {
+        if let Some(end) = self.dheader_end {
+            if self.reader.buf.pos() > end {
+                return Err(Error::InvalidLen);
+            }
+
+            self.reader.buf.set_pos(end)?;
+        }
+
+        Ok(())
+    }
+}
+
 impl<'de, E: Endian> UnionDeserializer<'de> for Xcdr2UnionDeserializer<'_, 'de, E> {
     type Ok = ();
     type Error = Error;
@@ -657,11 +671,7 @@ impl<'de, E: Endian> UnionDeserializer<'de> for Xcdr2UnionDeserializer<'_, 'de, 
                         }
                     }
                     value.unmarshal_mut(&mut *self.reader)?;
-                    if self.reader.buf.pos() > dheader_end {
-                        return Err(Error::InvalidLen);
-                    }
-
-                    return Ok(());
+                    return self.skip_to_end();
                 }
 
                 // Skip this member - we need to advance past it to continue searching
@@ -707,26 +717,12 @@ impl<'de, E: Endian> UnionDeserializer<'de> for Xcdr2UnionDeserializer<'_, 'de, 
                 self.reader.buf.set_pos(end_pos)?;
             }
 
-            if let Some(end) = self.dheader_end
-                && self.reader.buf.pos() > end
-            {
-                return Err(Error::InvalidLen);
-            }
-
-            Ok(())
+            self.skip_to_end()
         }
     }
 
     fn decode_null(self) -> Result<Self::Ok, Self::Error> {
-        if let Some(end) = self.dheader_end {
-            if self.reader.buf.pos() > end {
-                return Err(Error::InvalidLen);
-            }
-
-            self.reader.buf.set_pos(end)?;
-        }
-
-        Ok(())
+        self.skip_to_end()
     }
 }
 

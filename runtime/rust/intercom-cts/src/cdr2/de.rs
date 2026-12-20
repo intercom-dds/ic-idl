@@ -226,8 +226,8 @@ impl<'r, 'de, E: Endian> Deserializer<'de> for &'r mut Xcdr2Reader<'de, E> {
         let is_mutable = info.is_mutable();
         let is_appendable = info.is_appendable();
 
-        // APPENDABLE structs have a DHEADER at the start
-        let dheader_end = if is_appendable {
+        // APPENDABLE and MUTABLE structs have a DHEADER at the start
+        let dheader_end = if is_appendable || is_mutable {
             self.buf.align_to::<u32>();
             let dheader = self.decode_u32()?;
             let pos = self.buf.pos();
@@ -240,12 +240,14 @@ impl<'r, 'de, E: Endian> Deserializer<'de> for &'r mut Xcdr2Reader<'de, E> {
             None
         };
 
+        let next_member_pos = self.buf.pos();
+
         Ok(Xcdr2StructDeserializer {
             reader: self,
             is_mutable,
             is_appendable,
             dheader_end,
-            next_member_pos: type_start,
+            next_member_pos,
             type_start,
         })
     }
@@ -360,30 +362,9 @@ impl<'de, E: Endian> Xcdr2StructDeserializer<'_, 'de, E> {
     where
         T: Unmarshal,
     {
-        let members_start = if self.dheader_end.is_none() {
-            // SAFETY: `type_start` was saved from a valid buffer position when
-            // this deserializer was created, so it's within bounds.
-            unsafe {
-                self.reader.buf.set_pos_unchecked(self.type_start);
-            }
-
-            self.reader.buf.align_to::<u32>();
-            let dheader = self.reader.decode_u32()?;
-            let start = self.reader.buf.pos();
-            let dheader_end = start
-                .checked_add(dheader as usize)
-                .ok_or(Error::InvalidLen)?;
-            if dheader_end > self.reader.buf.total_len() {
-                return Err(Error::InvalidLen);
-            }
-            self.dheader_end = Some(dheader_end);
-            self.next_member_pos = start;
-            start
-        } else {
-            let mut pos = self.type_start;
-            pos = (pos + 3) & !3;
-            pos + 4
-        };
+        let mut pos = self.type_start;
+        pos = (pos + 3) & !3;
+        let members_start = pos + 4;
 
         let dheader_end = self.dheader_end.unwrap();
 

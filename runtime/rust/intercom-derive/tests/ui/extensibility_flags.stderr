@@ -1,0 +1,5 @@
+error: can only specify one of `r#final`, `appendable`, or `mutable`
+  --> tests/ui/extensibility_flags.rs:32:8
+   |
+32 | struct Sample {
+   |        ^^^^^^

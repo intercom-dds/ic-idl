@@ -103,6 +103,7 @@ fn whitelist(name: &str) -> bool {
     let extension = p.extension().is_some_and(|ext| {
         ext.eq_ignore_ascii_case("json")
             || ext.eq_ignore_ascii_case("snap")
+            || ext.eq_ignore_ascii_case("stderr")
             || ext.eq_ignore_ascii_case("md")
             || ext.eq_ignore_ascii_case("xml")
     });

@@ -1,0 +1,11 @@
+error: generic types are not supported
+  --> tests/ui/generic_type.rs:31:15
+   |
+31 | struct Wrapper<T> {
+   |               ^^^
+
+error: generic types are not supported
+  --> tests/ui/generic_type.rs:36:14
+   |
+36 | enum Borrowed<'a> {
+   |              ^^^^

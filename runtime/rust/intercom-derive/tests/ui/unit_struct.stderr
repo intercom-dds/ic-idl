@@ -1,0 +1,5 @@
+error: unit structs are not supported
+  --> tests/ui/unit_struct.rs:31:1
+   |
+31 | struct Unit;
+   | ^^^^^^^^^^^^

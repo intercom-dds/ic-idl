@@ -45,3 +45,4 @@ proc-macro2 = "1.0"
 
 [dev-dependencies]
 intercom-cts = { path = "../intercom-cts", features = ["derive"] }
+trybuild = "1.0"

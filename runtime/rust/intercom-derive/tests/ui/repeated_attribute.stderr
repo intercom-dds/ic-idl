@@ -1,0 +1,41 @@
+error: repeated `cts` attribute
+  --> tests/ui/repeated_attribute.rs:31:23
+   |
+31 | #[cts(name = "First", name = "Second")]
+   |                       ^^^^
+
+error: repeated `cts` attribute
+  --> tests/ui/repeated_attribute.rs:37:32
+   |
+37 | #[cts(extensibility = "final", extensibility = "mutable")]
+   |                                ^^^^^^^^^^^^^
+
+error: repeated `cts` attribute
+  --> tests/ui/repeated_attribute.rs:44:7
+   |
+44 | #[cts(mutable)]
+   |       ^^^^^^^
+
+error: repeated `cts` attribute
+  --> tests/ui/repeated_attribute.rs:50:14
+   |
+50 | #[cts(final, r#final)]
+   |              ^^^^^^^
+
+error: repeated `cts` attribute
+  --> tests/ui/repeated_attribute.rs:57:19
+   |
+57 |     #[cts(id = 1, id = 2)]
+   |                   ^^
+
+error: repeated `cts` attribute
+  --> tests/ui/repeated_attribute.rs:63:16
+   |
+63 |     #[cts(key, key)]
+   |                ^^^
+
+error: repeated `cts` attribute
+  --> tests/ui/repeated_attribute.rs:69:21
+   |
+69 |     #[cts(disc = 1, disc = 2)]
+   |                     ^^^^

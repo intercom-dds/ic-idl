@@ -1,0 +1,23 @@
+error: member id must not exceed `0x0FFFFFFF`
+  --> tests/ui/member_id_range.rs:33:16
+   |
+33 |     #[cts(id = 0x1000_0000)]
+   |                ^^^^^^^^^^^
+
+error: member id must not exceed `0x0FFFFFFF`
+  --> tests/ui/member_id_range.rs:41:5
+   |
+41 |     second: u8,
+   |     ^^^^^^^^^^
+
+error: member id must not exceed `0x0FFFFFFF`
+  --> tests/ui/member_id_range.rs:45:27
+   |
+45 | struct Newtype(#[cts(id = 0xffff_ffff)] f64);
+   |                           ^^^^^^^^^^^
+
+error: member id must not exceed `0x0FFFFFFF`
+  --> tests/ui/member_id_range.rs:49:16
+   |
+49 |     #[cts(id = 4294967296)]
+   |                ^^^^^^^^^^

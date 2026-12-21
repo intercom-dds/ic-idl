@@ -103,7 +103,11 @@ fn type_size_impl(ty: &Ty, ctx: &Context, visited: &mut HashSet<DefId>) -> Optio
 fn primitive_size(prim: PrimitiveTy) -> Option<usize> {
     match prim {
         PrimitiveTy::Void => None, // No size
-        PrimitiveTy::Bool | PrimitiveTy::Char | PrimitiveTy::Int8 | PrimitiveTy::UInt8 => Some(1),
+        PrimitiveTy::Bool
+        | PrimitiveTy::Char
+        | PrimitiveTy::Int8
+        | PrimitiveTy::Octet
+        | PrimitiveTy::UInt8 => Some(1),
         PrimitiveTy::Int16 | PrimitiveTy::UInt16 => Some(2),
         PrimitiveTy::WChar | PrimitiveTy::Int32 | PrimitiveTy::UInt32 | PrimitiveTy::Float32 => {
             Some(4)

@@ -102,7 +102,11 @@ fn extensibility(ctx: &ic_hir::Context, def: &Def) -> &'static str {
 fn primitive_bit_size(ty: PrimitiveTy) -> usize {
     match ty {
         PrimitiveTy::Void => 0,
-        PrimitiveTy::Bool | PrimitiveTy::Int8 | PrimitiveTy::UInt8 | PrimitiveTy::Char => 8,
+        PrimitiveTy::Bool
+        | PrimitiveTy::Int8
+        | PrimitiveTy::Octet
+        | PrimitiveTy::UInt8
+        | PrimitiveTy::Char => 8,
         PrimitiveTy::Int16 | PrimitiveTy::UInt16 | PrimitiveTy::WChar => 16,
         PrimitiveTy::Int32 | PrimitiveTy::UInt32 | PrimitiveTy::Float32 => 32,
         PrimitiveTy::Int64 | PrimitiveTy::UInt64 | PrimitiveTy::Float64 => 64,
@@ -115,6 +119,7 @@ fn primitive_type_info(ty: PrimitiveTy) -> &'static str {
         PrimitiveTy::Void => "nullptr",
         PrimitiveTy::Bool => "::ic_cts::BOOLEAN_TYPE_INFO",
         PrimitiveTy::Int8 => "::ic_cts::INT8_TYPE_INFO",
+        PrimitiveTy::Octet => "::ic_cts::OCTET_TYPE_INFO",
         PrimitiveTy::UInt8 => "::ic_cts::UINT8_TYPE_INFO",
         PrimitiveTy::Int16 => "::ic_cts::SHORT_TYPE_INFO",
         PrimitiveTy::UInt16 => "::ic_cts::USHORT_TYPE_INFO",
@@ -153,6 +158,7 @@ fn ty_kind_name(ty: &TyKind) -> &'static str {
             PrimitiveTy::Void => "::ic_cts::dcps::xtypes::TK_NONE",
             PrimitiveTy::Bool => "::ic_cts::dcps::xtypes::TK_BOOLEAN",
             PrimitiveTy::Int8 => "::ic_cts::dcps::xtypes::TK_INT8",
+            PrimitiveTy::Octet => "::ic_cts::dcps::xtypes::TK_BYTE",
             PrimitiveTy::UInt8 => "::ic_cts::dcps::xtypes::TK_UINT8",
             PrimitiveTy::Int16 => "::ic_cts::dcps::xtypes::TK_INT16",
             PrimitiveTy::UInt16 => "::ic_cts::dcps::xtypes::TK_UINT16",

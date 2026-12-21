@@ -351,7 +351,7 @@ impl DefaultTypeMismatch<'_> {
 
         let (min, max) = match prim {
             PrimitiveTy::Int8 => (i128::from(i8::MIN), i128::from(i8::MAX)),
-            PrimitiveTy::UInt8 => (0, i128::from(u8::MAX)),
+            PrimitiveTy::Octet | PrimitiveTy::UInt8 => (0, i128::from(u8::MAX)),
             PrimitiveTy::Int16 => (i128::from(i16::MIN), i128::from(i16::MAX)),
             PrimitiveTy::UInt16 => (0, i128::from(u16::MAX)),
             PrimitiveTy::Int32 => (i128::from(i32::MIN), i128::from(i32::MAX)),
@@ -383,6 +383,7 @@ impl DefaultTypeMismatch<'_> {
             && matches!(
                 prim,
                 PrimitiveTy::Int8
+                    | PrimitiveTy::Octet
                     | PrimitiveTy::UInt8
                     | PrimitiveTy::Int16
                     | PrimitiveTy::UInt16
@@ -420,6 +421,7 @@ impl DefaultTypeMismatch<'_> {
                 )
                 | (
                     PrimitiveTy::Int8
+                        | PrimitiveTy::Octet
                         | PrimitiveTy::UInt8
                         | PrimitiveTy::Int16
                         | PrimitiveTy::UInt16

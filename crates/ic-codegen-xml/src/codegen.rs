@@ -539,7 +539,7 @@ fn xml_type_name(prim: PrimitiveTy) -> &'static str {
         PrimitiveTy::Char => "char8",
         PrimitiveTy::WChar => "char16",
         PrimitiveTy::Int8 => "int8",
-        PrimitiveTy::UInt8 => "uint8",
+        PrimitiveTy::Octet | PrimitiveTy::UInt8 => "uint8",
         PrimitiveTy::Int16 => "int16",
         PrimitiveTy::UInt16 => "uint16",
         PrimitiveTy::Int32 => "int32",
@@ -569,7 +569,7 @@ fn annotation_name<'a>(ctx: &'a ic_hir::Context, annotation: &Ann) -> Option<&'a
 
 fn bit_bound_for_type(prim: PrimitiveTy) -> &'static str {
     match prim {
-        PrimitiveTy::Int8 | PrimitiveTy::UInt8 => "8",
+        PrimitiveTy::Int8 | PrimitiveTy::Octet | PrimitiveTy::UInt8 => "8",
         PrimitiveTy::Int16 | PrimitiveTy::UInt16 => "16",
         PrimitiveTy::Int64 | PrimitiveTy::UInt64 => "64",
         _ => "32",

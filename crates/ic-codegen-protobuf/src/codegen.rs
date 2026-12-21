@@ -223,7 +223,7 @@ impl<'a> ProtoGen<'a> {
                 // octet/int8 arrays map to 'bytes' scalar, not a message
                 if matches!(
                     elem_ty.kind,
-                    TyKind::Primitive(PrimitiveTy::UInt8 | PrimitiveTy::Int8)
+                    TyKind::Primitive(PrimitiveTy::Octet | PrimitiveTy::UInt8 | PrimitiveTy::Int8)
                 ) {
                     return false;
                 }
@@ -241,6 +241,7 @@ impl<'a> ProtoGen<'a> {
             PrimitiveTy::Int8 | PrimitiveTy::Int16 | PrimitiveTy::Int32 => "int32".to_string(),
             PrimitiveTy::Char
             | PrimitiveTy::WChar
+            | PrimitiveTy::Octet
             | PrimitiveTy::UInt8
             | PrimitiveTy::UInt16
             | PrimitiveTy::UInt32 => "uint32".to_string(),
@@ -270,7 +271,7 @@ impl<'a> ProtoGen<'a> {
             TyKind::Array { ty: elem_ty, .. } | TyKind::Sequence { ty: elem_ty, .. } => {
                 if matches!(
                     elem_ty.kind,
-                    TyKind::Primitive(PrimitiveTy::UInt8 | PrimitiveTy::Int8)
+                    TyKind::Primitive(PrimitiveTy::Octet | PrimitiveTy::UInt8 | PrimitiveTy::Int8)
                 ) {
                     "bytes".to_string()
                 } else {

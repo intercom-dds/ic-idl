@@ -404,7 +404,7 @@ fn primitive_type_info(ty: PrimitiveTy) -> &'static str {
         PrimitiveTy::Void => "NONE",
         PrimitiveTy::Bool => "BOOL",
         PrimitiveTy::Int8 => "I8",
-        PrimitiveTy::UInt8 => "U8",
+        PrimitiveTy::Octet | PrimitiveTy::UInt8 => "U8",
         PrimitiveTy::Int16 => "I16",
         PrimitiveTy::UInt16 => "U16",
         PrimitiveTy::Int32 => "I32",

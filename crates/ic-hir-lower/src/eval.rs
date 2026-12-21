@@ -749,7 +749,7 @@ fn numeric_from_value(v: &Value) -> Result<Numeric, Error> {
 fn rank_for_primitive(prim: PrimitiveTy) -> Option<(bool, IntRank)> {
     match prim {
         PrimitiveTy::Int8 => Some((true, IntRank::I8)),
-        PrimitiveTy::UInt8 => Some((false, IntRank::U8)),
+        PrimitiveTy::Octet | PrimitiveTy::UInt8 => Some((false, IntRank::U8)),
         PrimitiveTy::Int16 => Some((true, IntRank::I16)),
         PrimitiveTy::UInt16 => Some((false, IntRank::U16)),
         PrimitiveTy::Int32 => Some((true, IntRank::I32)),
@@ -774,7 +774,8 @@ fn check_precision_loss(expr: &ic_syntax::Expr, ty: &Ty, diag: &mut Diagnostics)
         && let TyKind::Primitive(p) = &ty.kind
         && matches!(
             p,
-            PrimitiveTy::Int8
+            PrimitiveTy::Octet
+                | PrimitiveTy::Int8
                 | PrimitiveTy::UInt8
                 | PrimitiveTy::Int16
                 | PrimitiveTy::UInt16

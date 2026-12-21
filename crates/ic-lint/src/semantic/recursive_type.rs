@@ -426,9 +426,9 @@ fn is_exhaustive(ctx: &Context, union: &UnionTy) -> bool {
 
     match &ctx.resolve_ty(&union.disc.ty).kind {
         TyKind::Primitive(PrimitiveTy::Bool) => labels >= 2,
-        TyKind::Primitive(PrimitiveTy::UInt8 | PrimitiveTy::Int8 | PrimitiveTy::Char) => {
-            labels >= 256
-        }
+        TyKind::Primitive(
+            PrimitiveTy::Octet | PrimitiveTy::UInt8 | PrimitiveTy::Int8 | PrimitiveTy::Char,
+        ) => labels >= 256,
         TyKind::Adt(id) => match &ctx.definitions.get(*id).kind {
             DefKind::Enum(data) => labels >= data.fields.len(),
             _ => false,

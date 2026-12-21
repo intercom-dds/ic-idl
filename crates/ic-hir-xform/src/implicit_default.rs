@@ -104,7 +104,9 @@ impl ImplicitDefault {
         match disc_ty {
             TyKind::Primitive(prim) => match prim {
                 PrimitiveTy::Bool => label_count >= 2,
-                PrimitiveTy::UInt8 | PrimitiveTy::Int8 | PrimitiveTy::Char => label_count >= 256,
+                PrimitiveTy::Octet | PrimitiveTy::UInt8 | PrimitiveTy::Int8 | PrimitiveTy::Char => {
+                    label_count >= 256
+                }
                 _ => false, // For larger types, assume not exhaustive
             },
             TyKind::Adt(def_id) => {
@@ -184,7 +186,7 @@ impl ImplicitDefault {
                         None
                     }
                 }
-                PrimitiveTy::UInt8 => (0u8..=255)
+                PrimitiveTy::Octet | PrimitiveTy::UInt8 => (0u8..=255)
                     .find(|v| !used_values.contains(&i64::from(*v)))
                     .map(Numeric::UInt8),
                 PrimitiveTy::Char => (0u8..=255)

@@ -220,7 +220,7 @@ impl RangeBound<'_> {
                 PrimitiveTy::Int16 => Some((i128::from(i16::MIN), i128::from(i16::MAX))),
                 PrimitiveTy::Int32 => Some((i128::from(i32::MIN), i128::from(i32::MAX))),
                 PrimitiveTy::Int64 => Some((i128::from(i64::MIN), i128::from(i64::MAX))),
-                PrimitiveTy::UInt8 => Some((0, i128::from(u8::MAX))),
+                PrimitiveTy::Octet | PrimitiveTy::UInt8 => Some((0, i128::from(u8::MAX))),
                 PrimitiveTy::UInt16 => Some((0, i128::from(u16::MAX))),
                 PrimitiveTy::UInt32 => Some((0, i128::from(u32::MAX))),
                 PrimitiveTy::UInt64 => Some((0, i128::from(u64::MAX))),

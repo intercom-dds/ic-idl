@@ -78,7 +78,7 @@ impl<'a> CSharpGen<'a> {
             PrimitiveTy::Bool => "bool",
             PrimitiveTy::Char | PrimitiveTy::WChar => "char",
             PrimitiveTy::Int8 => "sbyte",
-            PrimitiveTy::UInt8 => "byte",
+            PrimitiveTy::Octet | PrimitiveTy::UInt8 => "byte",
             PrimitiveTy::Int16 => "short",
             PrimitiveTy::UInt16 => "ushort",
             PrimitiveTy::Int32 => "int",

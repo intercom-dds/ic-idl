@@ -79,7 +79,7 @@ fn primitive_type(prim: PrimitiveTy) -> &'static str {
         PrimitiveTy::Void => "void",
         PrimitiveTy::Bool => "boolean",
         PrimitiveTy::Char | PrimitiveTy::WChar => "char",
-        PrimitiveTy::Int8 | PrimitiveTy::UInt8 => "byte",
+        PrimitiveTy::Int8 | PrimitiveTy::Octet | PrimitiveTy::UInt8 => "byte",
         PrimitiveTy::Int16 | PrimitiveTy::UInt16 => "short",
         PrimitiveTy::Int32 | PrimitiveTy::UInt32 => "int",
         PrimitiveTy::Int64 | PrimitiveTy::UInt64 => "long",
@@ -93,7 +93,7 @@ fn boxed_primitive(prim: PrimitiveTy) -> &'static str {
         PrimitiveTy::Void => "java.lang.Void",
         PrimitiveTy::Bool => "java.lang.Boolean",
         PrimitiveTy::Char | PrimitiveTy::WChar => "java.lang.Character",
-        PrimitiveTy::Int8 | PrimitiveTy::UInt8 => "java.lang.Byte",
+        PrimitiveTy::Int8 | PrimitiveTy::Octet | PrimitiveTy::UInt8 => "java.lang.Byte",
         PrimitiveTy::Int16 | PrimitiveTy::UInt16 => "java.lang.Short",
         PrimitiveTy::Int32 | PrimitiveTy::UInt32 => "java.lang.Integer",
         PrimitiveTy::Int64 | PrimitiveTy::UInt64 => "java.lang.Long",
@@ -121,7 +121,7 @@ fn format_primitive_value(value: i64, ty: &Ty) -> String {
     match &ty.kind {
         TyKind::Primitive(prim) => match prim {
             PrimitiveTy::Bool => if value == 0 { "false" } else { "true" }.to_string(),
-            PrimitiveTy::Int8 | PrimitiveTy::UInt8 => format!("(byte){value}"),
+            PrimitiveTy::Int8 | PrimitiveTy::Octet | PrimitiveTy::UInt8 => format!("(byte){value}"),
             PrimitiveTy::Int16 | PrimitiveTy::UInt16 => format!("(short){value}"),
             PrimitiveTy::Int64 | PrimitiveTy::UInt64 => format!("{value}L"),
             _ => format!("{value}"),
@@ -408,6 +408,7 @@ impl<'a> JavaGen<'a> {
                 PrimitiveTy::Bool => "false".to_string(),
                 PrimitiveTy::Char | PrimitiveTy::WChar => "'\\0'".to_string(),
                 PrimitiveTy::Int8
+                | PrimitiveTy::Octet
                 | PrimitiveTy::UInt8
                 | PrimitiveTy::Int16
                 | PrimitiveTy::UInt16
@@ -1668,7 +1669,9 @@ impl<'a> JavaGen<'a> {
         let unsigned = self.hir.context.unsigned_value(&const_ty.value);
 
         let (java_type, value) = match &ty.kind {
-            TyKind::Primitive(PrimitiveTy::UInt8) if unsigned > i8::MAX as u64 => {
+            TyKind::Primitive(PrimitiveTy::Octet | PrimitiveTy::UInt8)
+                if unsigned > i8::MAX as u64 =>
+            {
                 ("short", unsigned.to_string())
             }
             TyKind::Primitive(PrimitiveTy::UInt16) if unsigned > i16::MAX as u64 => {
@@ -1805,6 +1808,7 @@ impl<'a> JavaGen<'a> {
                 match resolved_ty.kind {
                     TyKind::Primitive(
                         prim @ (PrimitiveTy::Int8
+                        | PrimitiveTy::Octet
                         | PrimitiveTy::UInt8
                         | PrimitiveTy::Int16
                         | PrimitiveTy::UInt16),

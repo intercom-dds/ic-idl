@@ -161,7 +161,7 @@ fn find_type_dependencies(hir: &ResolvedGraph, ty: &Ty, deps: &mut HashSet<DefId
         TyKind::Array { ty, .. } | TyKind::Sequence { ty, .. }
             if !matches!(
                 ty.kind,
-                TyKind::Primitive(PrimitiveTy::UInt8 | PrimitiveTy::Int8)
+                TyKind::Primitive(PrimitiveTy::Octet | PrimitiveTy::UInt8 | PrimitiveTy::Int8)
             ) =>
         {
             find_type_dependencies(hir, ty, deps);

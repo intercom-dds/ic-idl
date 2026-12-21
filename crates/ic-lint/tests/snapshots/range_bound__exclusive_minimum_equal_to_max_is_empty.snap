@@ -1,0 +1,14 @@
+---
+source: crates/ic-lint/tests/range_bound.rs
+expression: test_lint_hir(source)
+---
+⨯ range-bound: @min value (5) and @max value (5) leave no valid values
+  @ test.idl:3:6
+
+ 2 │ struct Foo {
+ 3 │     @min(value = 5, bound = EXCLUSIVE) @max(5) long value;
+   │      ˆˆˆ                                ˆˆˆ max value here
+   │      └─ min value here
+ 4 │ };
+
+  ? an exclusive bound excludes its own value; ensure at least one value lies between the bounds

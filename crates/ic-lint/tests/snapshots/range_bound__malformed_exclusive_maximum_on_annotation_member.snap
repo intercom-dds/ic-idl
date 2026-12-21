@@ -1,0 +1,11 @@
+---
+source: crates/ic-lint/tests/range_bound.rs
+expression: test_lint_hir(source)
+---
+⨯ range-bound: @max value must be an integer
+  @ test.idl:3:10
+
+ 2 │ @annotation Foo {
+ 3 │     @max(value = "x", bound = EXCLUSIVE) long value;
+   │          ˆˆˆˆˆ must be an integer
+ 4 │ };

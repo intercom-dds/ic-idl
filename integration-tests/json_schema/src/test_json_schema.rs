@@ -679,6 +679,18 @@ fn annotation_final_struct_rejects_unknown_property() -> Result<()> {
 }
 
 #[test]
+fn exclusive_bounds_reject_their_own_value() -> Result<()> {
+    let validator = validator_for("annotations.json", "annotation_types.BoundedStruct")?;
+
+    assert_valid(&validator, &json!({"half_open": 0, "positive": 0.5}));
+    assert_valid(&validator, &json!({"half_open": 9, "positive": 0.5}));
+    assert_invalid(&validator, &json!({"half_open": 10, "positive": 0.5}));
+    assert_invalid(&validator, &json!({"half_open": -1, "positive": 0.5}));
+    assert_invalid(&validator, &json!({"half_open": 0, "positive": 0.0}));
+    Ok(())
+}
+
+#[test]
 fn circular_tree_node_roundtrip() -> Result<()> {
     let validator = validator_for("circular_types.json", "circular_types.TreeNode")?;
     let mut tree = roundtrip(

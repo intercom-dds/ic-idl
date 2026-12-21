@@ -1,0 +1,21 @@
+---
+source: crates/ic-lint/tests/range_bound.rs
+expression: test_lint_hir(source)
+---
+⨯ range-bound: @min bound must be INCLUSIVE or EXCLUSIVE
+  @ test.idl:3:21
+
+ 2 │ struct Foo {
+ 3 │     @min(value = 1, bound = 7) long low;
+   │                     ˆˆˆˆˆ not a bound kind
+ 4 │     @max(value = 9, bound = 2) long high;
+ 5 │ };
+
+⨯ range-bound: @max bound must be INCLUSIVE or EXCLUSIVE
+  @ test.idl:4:21
+
+ 2 │ struct Foo {
+ 3 │     @min(value = 1, bound = 7) long low;
+ 4 │     @max(value = 9, bound = 2) long high;
+   │                     ˆˆˆˆˆ not a bound kind
+ 5 │ };

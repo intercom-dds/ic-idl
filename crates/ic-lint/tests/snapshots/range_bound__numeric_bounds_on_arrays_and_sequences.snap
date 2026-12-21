@@ -1,0 +1,31 @@
+---
+source: crates/ic-lint/tests/range_bound.rs
+expression: test_lint_hir(source)
+---
+⨯ range-bound: @range applies only to numeric, character, and enum types
+  @ test.idl:5:6
+
+ 4 │ struct Bad {
+ 5 │     @range(min = 0, max = 10) long cells[4];
+   │      ˆˆˆˆˆ target type is not numeric
+ 6 │     @min(0) Row row;
+ 7 │     @max(100) sequence<short> samples;
+
+⨯ range-bound: @min applies only to numeric, character, and enum types
+  @ test.idl:6:6
+
+ 4 │ struct Bad {
+ 5 │     @range(min = 0, max = 10) long cells[4];
+ 6 │     @min(0) Row row;
+   │      ˆˆˆ target type is not numeric
+ 7 │     @max(100) sequence<short> samples;
+ 8 │ };
+
+⨯ range-bound: @max applies only to numeric, character, and enum types
+  @ test.idl:7:6
+
+ 5 │     @range(min = 0, max = 10) long cells[4];
+ 6 │     @min(0) Row row;
+ 7 │     @max(100) sequence<short> samples;
+   │      ˆˆˆ target type is not numeric
+ 8 │ };

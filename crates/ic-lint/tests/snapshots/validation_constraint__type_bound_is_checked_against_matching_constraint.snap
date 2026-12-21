@@ -1,0 +1,21 @@
+---
+source: crates/ic-lint/tests/validation_constraint.rs
+expression: test_lint_hir(source)
+---
+⨯ validation-constraint: @ext::min_items applies only to sequence types
+  @ test.idl:3:6
+
+ 2 │ struct Foo {
+ 3 │     @ext::min_items(5) string<3> a;
+   │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆ target type is not a sequence
+ 4 │     @ext::min_length(20) sequence<long, 10> b;
+ 5 │ };
+
+⨯ validation-constraint: @ext::min_length applies only to string types
+  @ test.idl:4:6
+
+ 2 │ struct Foo {
+ 3 │     @ext::min_items(5) string<3> a;
+ 4 │     @ext::min_length(20) sequence<long, 10> b;
+   │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ target type is not a string
+ 5 │ };

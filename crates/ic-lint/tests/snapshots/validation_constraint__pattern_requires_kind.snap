@@ -1,0 +1,21 @@
+---
+source: crates/ic-lint/tests/validation_constraint.rs
+expression: test_lint_hir(source)
+---
+⨯: missing required annotation parameter `kind`
+  @ test.idl:3:6
+
+ 2 │ struct Foo {
+ 3 │     @ext::pattern("a") string positional;
+   │      ˆˆˆˆˆˆˆˆˆˆˆˆ annotation parameter missing
+ 4 │     @ext::pattern(value = "a") string named;
+ 5 │ };
+
+⨯: missing required annotation parameter `kind`
+  @ test.idl:4:6
+
+ 2 │ struct Foo {
+ 3 │     @ext::pattern("a") string positional;
+ 4 │     @ext::pattern(value = "a") string named;
+   │      ˆˆˆˆˆˆˆˆˆˆˆˆ annotation parameter missing
+ 5 │ };

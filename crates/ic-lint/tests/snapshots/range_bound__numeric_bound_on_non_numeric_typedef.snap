@@ -1,0 +1,10 @@
+---
+source: crates/ic-lint/tests/range_bound.rs
+assertion_line: 658
+expression: test_lint_hir(source)
+---
+⨯ range-bound: @min applies only to numeric, character, and enum types
+  @ test.idl:2:2
+
+ 2 │ @min(1) typedef string Name;
+   │  ˆˆˆ target type is not numeric

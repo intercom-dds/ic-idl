@@ -215,6 +215,134 @@ union Foo switch (long) {
 }
 
 #[test]
+fn range_conflicts_with_exclusive_minimum_same_location() {
+    let source = r"
+struct Foo {
+    @range(min = 1, max = 100)
+    @min(value = 2, bound = EXCLUSIVE)
+    int32 value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn range_conflicts_with_exclusive_maximum_same_location() {
+    let source = r"
+struct Foo {
+    @range(min = 1, max = 100)
+    @max(value = 99, bound = EXCLUSIVE)
+    int32 value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn cross_edge_member_min_typedef_exclusive_maximum_silent() {
+    let source = r"
+@max(value = 100, bound = EXCLUSIVE) typedef int32 MyInt;
+
+struct Foo {
+    @min(1) MyInt value;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(
+        !output.contains("duplicate-bounds"),
+        "Expected no duplicate-bounds error for cross-edge pair, got: {output}"
+    );
+}
+
+#[test]
+fn cross_edge_exclusive_minimum_and_exclusive_maximum_silent() {
+    let source = r"
+struct Foo {
+    @min(value = 1, bound = EXCLUSIVE)
+    @max(value = 100, bound = EXCLUSIVE)
+    int32 value;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(
+        !output.contains("duplicate-bounds"),
+        "Expected no duplicate-bounds error for half-open exclusive pair, got: {output}"
+    );
+}
+
+#[test]
+fn typedef_chain_min_then_range_pins_current_scope() {
+    let source = r"
+@min(1) typedef int32 TD1;
+@range(min = 1, max = 10) typedef TD1 TD2;
+
+struct Foo {
+    TD2 value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn exclusive_minimum_on_member_conflicts_with_min_on_typedef() {
+    let source = r"
+@min(1) typedef int32 MyInt;
+
+struct Foo {
+    @min(value = 2, bound = EXCLUSIVE) MyInt value;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn typedef_chain_walk_stops_at_non_alias_def() {
+    let source = r"
+struct Inner {
+    long x;
+};
+
+typedef Inner MyInner;
+
+struct Outer {
+    @min(5) MyInner field;
+};
+";
+    let output = test_lint_hir(source);
+    assert!(
+        !output.contains("duplicate-bounds"),
+        "Expected the typedef chain walk to stop at the struct def, got: {output}"
+    );
+}
+
+#[test]
+fn scoped_range_spelling_conflicts_with_typedef_min() {
+    let source = r"
+@min(1) typedef long T;
+
+struct S {
+    @::range(min = 0, max = 5) T v;
+};
+";
+    assert_snapshot!(test_lint_hir(source));
+}
+
+#[test]
+fn repeated_bound_reports_nearest_typedef_only() {
+    let source = r"
+@min(0) typedef long Base;
+@min(1) typedef Base Mid;
+
+struct Foo {
+    @min(2) Mid a;
+};
+";
+    let output = test_lint_hir(source);
+    assert_eq!(output.matches("duplicate-bounds").count(), 2, "{output}");
+    assert_snapshot!(output);
+}
+
+#[test]
 fn duplicate_default_on_union_discriminator() {
     let source = r"
 @default(0) typedef long Tag;

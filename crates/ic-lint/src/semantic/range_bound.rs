@@ -28,14 +28,17 @@
 use std::fmt;
 
 use ic_diagnostic::Label;
-use ic_hir::hir::{Ann, AnnArg, Def, DefFlags, DefKind, Numeric, PrimitiveTy, Ty, TyKind};
+use ic_hir::hir::{Ann, AnnParam, Def, DefKind, Member, Numeric, PrimitiveTy, Ty, TyKind, Variant};
 use ic_hir::visit::Visitor;
 use ic_hir::{ResolvedGraph, visit};
-use ic_hir_analysis::numeric::coerce;
+use ic_hir_analysis::annotation::annotation_argument;
+use ic_hir_analysis::constraint::{
+    BoundSource, ConstraintKind, ConstraintTarget, NumericBound, constraint_chain, constraint_kind,
+    is_exclusive_bound,
+};
 
 use crate::{Category, Lint, LintCtx};
 
-/// Checks that `@min`, `@max`, and `@range` annotations are valid
 pub struct RangeBound<'a> {
     ctx: &'a LintCtx<'a>,
     hir: &'a ic_hir::ResolvedGraph,
@@ -66,6 +69,102 @@ impl fmt::Display for BoundValue {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Bound<'a> {
+    value: BoundValue,
+    exclusive: bool,
+    name: &'static str,
+    annotation: &'a Ann,
+    typedef: Option<&'a str>,
+}
+
+impl Bound<'_> {
+    fn is_local(&self) -> bool {
+        self.typedef.is_none()
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Interval<'a> {
+    lower: Option<Bound<'a>>,
+    upper: Option<Bound<'a>>,
+}
+
+fn is_range(bound: Option<&NumericBound<'_>>) -> bool {
+    bound.is_some_and(|bound| matches!(bound.source, BoundSource::RangeMin | BoundSource::RangeMax))
+}
+
+fn bound_name(source: BoundSource) -> &'static str {
+    match source {
+        BoundSource::Min => "min",
+        BoundSource::Max => "max",
+        BoundSource::RangeMin => "range min",
+        BoundSource::RangeMax => "range max",
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FloatPrecision {
+    Single,
+    Double,
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "single-precision targets compare values at f32 precision"
+)]
+fn is_empty_float_interval(
+    low: f64,
+    high: f64,
+    lower_exclusive: bool,
+    upper_exclusive: bool,
+    precision: FloatPrecision,
+) -> bool {
+    match precision {
+        FloatPrecision::Single => {
+            let (low, high) = (low as f32, high as f32);
+            let low = if lower_exclusive { low.next_up() } else { low };
+            let high = if upper_exclusive {
+                high.next_down()
+            } else {
+                high
+            };
+            low > high
+        }
+        FloatPrecision::Double => {
+            let low = if lower_exclusive { low.next_up() } else { low };
+            let high = if upper_exclusive {
+                high.next_down()
+            } else {
+                high
+            };
+            low > high
+        }
+    }
+}
+
+fn is_empty_interval(lower: &Bound<'_>, upper: &Bound<'_>, precision: FloatPrecision) -> bool {
+    match (lower.value, upper.value) {
+        (BoundValue::Integer(low), BoundValue::Integer(high)) => {
+            let low = if lower.exclusive {
+                low.saturating_add(1)
+            } else {
+                low
+            };
+            let high = if upper.exclusive {
+                high.saturating_sub(1)
+            } else {
+                high
+            };
+            low > high
+        }
+        (BoundValue::Float(low), BoundValue::Float(high)) => {
+            is_empty_float_interval(low, high, lower.exclusive, upper.exclusive, precision)
+        }
+        _ => false,
+    }
+}
+
 impl<'a> Lint<'a> for RangeBound<'a> {
     fn name() -> &'static str {
         "range-bound"
@@ -76,7 +175,7 @@ impl<'a> Lint<'a> for RangeBound<'a> {
     }
 
     fn description() -> &'static str {
-        "Validates @range, @min, and @max annotation values"
+        "Validates targets and values of @range, @min, and @max annotations"
     }
 
     fn check_hir(ctx: &'a LintCtx<'_>, hir: &ResolvedGraph) {
@@ -85,79 +184,74 @@ impl<'a> Lint<'a> for RangeBound<'a> {
     }
 }
 
-impl RangeBound<'_> {
-    fn annotation_name<'a>(&'a self, annotation: &Ann) -> Option<&'a str> {
-        let def = self.hir.context.base_def_of(annotation.def_id?);
-        def.flags
-            .contains(DefFlags::IS_BUILTIN)
-            .then_some(def.ident.name.as_str())
+impl<'a> RangeBound<'a> {
+    fn is_fractional(&self, ty: &Ty) -> bool {
+        matches!(
+            self.hir.context.resolve_ty(ty).kind,
+            TyKind::Primitive(PrimitiveTy::Float32 | PrimitiveTy::Float64 | PrimitiveTy::Float128)
+                | TyKind::Fixed
+        )
     }
 
-    fn annotation_argument<'a>(
-        annotation: &'a Ann,
-        name: &str,
-        position: usize,
-    ) -> Option<&'a AnnArg> {
-        annotation
-            .args
-            .iter()
-            .find(|argument| argument.ident.name == name)
-            .or_else(|| {
-                annotation
-                    .args
-                    .iter()
-                    .filter(|argument| argument.ident.name.is_empty())
-                    .nth(position)
-            })
+    fn parse_value(
+        &self,
+        value: &Numeric,
+        ty: &Ty,
+        source: BoundSource,
+        exclusive: bool,
+    ) -> Option<BoundValue> {
+        if self.is_fractional(ty) {
+            return self.numeric_float(value).map(BoundValue::Float);
+        }
+        let coerced = if let TyKind::Primitive(primitive) = self.hir.context.resolve_ty(ty).kind {
+            source.coerce(value, primitive, exclusive)
+        } else {
+            None
+        };
+        self.numeric_integer(coerced.as_ref().unwrap_or(value))
+            .map(BoundValue::Integer)
     }
 
     fn annotation_value(
-        &mut self,
+        &self,
         annotation: &Ann,
         argument: &str,
-        position: usize,
         annotation_type: &str,
         ty: &Ty,
+        exclusive: bool,
     ) -> Result<Option<BoundValue>, ()> {
-        let Some(argument_value) = Self::annotation_argument(annotation, argument, position) else {
+        let Some(argument_value) = annotation_argument(&self.hir.context, annotation, argument)
+        else {
             return Ok(None);
         };
-        let target_ty = self.hir.context.resolve_ty(ty);
-        let floating = matches!(
-            target_ty.kind,
-            TyKind::Primitive(PrimitiveTy::Float32 | PrimitiveTy::Float64 | PrimitiveTy::Float128)
-        );
-        let value = if floating {
-            self.numeric_float(&argument_value.value)
-                .map(BoundValue::Float)
+        let Some(source) = constraint_kind(&self.hir.context, annotation)
+            .and_then(|kind| kind.bound_source(argument))
+        else {
+            return Ok(None);
+        };
+        if let Some(value) = self.parse_value(&argument_value.value, ty, source, exclusive) {
+            return Ok(Some(value));
+        }
+
+        let expected = if self.is_fractional(ty) {
+            "a number"
         } else {
-            let coerced = if let TyKind::Primitive(primitive) = target_ty.kind {
-                coerce(&argument_value.value, primitive)
-            } else {
-                None
-            };
-            self.numeric_integer(coerced.as_ref().unwrap_or(&argument_value.value))
-                .map(BoundValue::Integer)
+            "an integer"
         };
-        let Some(value) = value else {
-            let expected = if floating { "a number" } else { "an integer" };
-            let message = if argument == "value" {
-                format!("@{annotation_type} value must be {expected}")
-            } else {
-                format!("@{annotation_type} argument '{argument}' must be {expected}")
-            };
-            let diag = self.ctx.diag_span(
-                Self::name(),
-                Self::category(),
-                message,
-                Label::new(argument_value.ident.span).message(format!("must be {expected}")),
-            );
-            Self::report(self.ctx, diag);
-
-            return Err(());
+        let message = if argument == "value" {
+            format!("@{annotation_type} value must be {expected}")
+        } else {
+            format!("@{annotation_type} argument '{argument}' must be {expected}")
         };
+        let diag = self.ctx.diag_span(
+            Self::name(),
+            Self::category(),
+            message,
+            Label::new(argument_value.ident.span).message(format!("must be {expected}")),
+        );
+        Self::report(self.ctx, diag);
 
-        Ok(Some(value))
+        Err(())
     }
 
     fn numeric_integer(&self, value: &Numeric) -> Option<i128> {
@@ -232,9 +326,29 @@ impl RangeBound<'_> {
         }
     }
 
-    fn check_value_in_bounds(&mut self, value: i128, ty: &Ty, ann: &Ann, annotation_type: &str) {
+    fn check_value_in_bounds(
+        &self,
+        value: i128,
+        ty: &Ty,
+        ann: &Ann,
+        annotation_type: &str,
+        exclusive: Option<ConstraintKind>,
+    ) {
         if let Some((min_bound, max_bound)) = self.get_type_bounds(ty) {
-            if value < min_bound {
+            let (lowest, highest) = match exclusive {
+                Some(ConstraintKind::Lower) => (min_bound - 1, max_bound),
+                Some(ConstraintKind::Upper) => (min_bound, max_bound + 1),
+                _ => (min_bound, max_bound),
+            };
+            let help = if (lowest, highest) == (min_bound, max_bound) {
+                format!("valid range is {min_bound}..{max_bound}")
+            } else {
+                format!(
+                    "valid range is {min_bound}..{max_bound}; an exclusive @{annotation_type} \
+                     accepts {lowest}..{highest}"
+                )
+            };
+            if value < lowest {
                 let diag = self
                     .ctx
                     .diag_span(
@@ -246,9 +360,9 @@ impl RangeBound<'_> {
                         ),
                         Label::new(ann.ident.span).message("value out of bounds"),
                     )
-                    .help(format!("valid range is {min_bound}..{max_bound}"));
+                    .help(help);
                 Self::report(self.ctx, diag);
-            } else if value > max_bound {
+            } else if value > highest {
                 let diag = self
                     .ctx
                     .diag_span(
@@ -259,29 +373,25 @@ impl RangeBound<'_> {
                         ),
                         Label::new(ann.ident.span).message("value out of bounds"),
                     )
-                    .help(format!("valid range is {min_bound}..{max_bound}"));
+                    .help(help);
                 Self::report(self.ctx, diag);
             }
         }
     }
 
-    fn check_range_annotation(&mut self, annotation: &Ann, ty: &Ty) {
-        if self.annotation_name(annotation) != Some("range") {
-            return;
-        }
-
-        let Ok(min) = self.annotation_value(annotation, "min", 0, "range", ty) else {
+    fn check_range_annotation(&self, annotation: &Ann, ty: &Ty) {
+        let Ok(min) = self.annotation_value(annotation, "min", "range", ty, false) else {
             return;
         };
-        let Ok(max) = self.annotation_value(annotation, "max", 1, "range", ty) else {
+        let Ok(max) = self.annotation_value(annotation, "max", "range", ty, false) else {
             return;
         };
 
         if let Some(BoundValue::Integer(min)) = min {
-            self.check_value_in_bounds(min, ty, annotation, "range min");
+            self.check_value_in_bounds(min, ty, annotation, "range min", None);
         }
         if let Some(BoundValue::Integer(max)) = max {
-            self.check_value_in_bounds(max, ty, annotation, "range max");
+            self.check_value_in_bounds(max, ty, annotation, "range max", None);
         }
 
         if let (Some(min), Some(max)) = (min, max)
@@ -311,65 +421,325 @@ impl RangeBound<'_> {
         }
     }
 
-    fn check_min_max_annotations(&mut self, annotations: &[Ann], ty: &Ty) {
-        let mut min_value = None;
-        let mut max_value = None;
-        let mut min_span = None;
-        let mut max_span = None;
-        let mut min_annotation = None;
-        let mut max_annotation = None;
-
+    fn check_annotation_values(&self, annotations: &[Ann], ty: &Ty) {
         for annotation in annotations {
-            match self.annotation_name(annotation) {
-                Some("min") => {
-                    if let Ok(value) = self.annotation_value(annotation, "value", 0, "min", ty) {
-                        min_value = value;
-                        min_span = Some(annotation.ident.span);
-                        min_annotation = Some(annotation);
-                    }
+            let kind = match constraint_kind(&self.hir.context, annotation) {
+                Some(ConstraintKind::Range) => {
+                    self.check_range_annotation(annotation, ty);
+                    continue;
                 }
-                Some("max") => {
-                    if let Ok(value) = self.annotation_value(annotation, "value", 0, "max", ty) {
-                        max_value = value;
-                        max_span = Some(annotation.ident.span);
-                        max_annotation = Some(annotation);
-                    }
-                }
-                _ => {}
+                Some(kind @ (ConstraintKind::Lower | ConstraintKind::Upper)) => kind,
+                _ => continue,
+            };
+            let Some(exclusive) = is_exclusive_bound(&self.hir.context, annotation) else {
+                self.report_invalid_bound_kind(annotation, kind);
+                continue;
+            };
+            if let Ok(Some(BoundValue::Integer(value))) =
+                self.annotation_value(annotation, "value", kind.name(), ty, exclusive)
+            {
+                let exclusive = exclusive.then_some(kind);
+                self.check_value_in_bounds(value, ty, annotation, kind.name(), exclusive);
             }
-        }
-
-        if let (Some(BoundValue::Integer(value)), Some(annotation)) = (min_value, min_annotation) {
-            self.check_value_in_bounds(value, ty, annotation, "min");
-        }
-        if let (Some(BoundValue::Integer(value)), Some(annotation)) = (max_value, max_annotation) {
-            self.check_value_in_bounds(value, ty, annotation, "max");
-        }
-
-        if let (Some(min), Some(max), Some(min_span), Some(max_span)) =
-            (min_value, max_value, min_span, max_span)
-            && min.is_greater_than(max)
-        {
-            let diag = self
-                .ctx
-                .diag_span(
-                    Self::name(),
-                    Self::category(),
-                    format!("@min value ({min}) is greater than @max value ({max})"),
-                    Label::new(min_span).message("min value here"),
-                )
-                .label(Label::new(max_span).message("max value here"))
-                .help("ensure @min is less than or equal to @max");
-
-            Self::report(self.ctx, diag);
         }
     }
 
-    fn check_annotations(&mut self, annotations: &[Ann], ty: &Ty) {
-        for ann in annotations {
-            self.check_range_annotation(ann, ty);
+    fn report_invalid_bound_kind(&self, annotation: &Ann, kind: ConstraintKind) {
+        let span = annotation_argument(&self.hir.context, annotation, "bound")
+            .map_or(annotation.ident.span, |argument| argument.ident.span);
+        let diag = self.ctx.diag_span(
+            Self::name(),
+            Self::category(),
+            format!("@{} bound must be INCLUSIVE or EXCLUSIVE", kind.name()),
+            Label::new(span).message("not a bound kind"),
+        );
+        Self::report(self.ctx, diag);
+    }
+
+    fn bound(&self, bound: Option<&NumericBound<'a>>, ty: &Ty) -> Option<Bound<'a>> {
+        let bound = bound?;
+        Some(Bound {
+            value: self.parse_value(bound.value, ty, bound.source, bound.exclusive)?,
+            exclusive: bound.exclusive,
+            name: bound_name(bound.source),
+            annotation: bound.annotation,
+            typedef: bound.origin.map(|origin| origin.ident.name.as_str()),
+        })
+    }
+
+    fn interval(&self, target: &'a (impl ConstraintTarget + ?Sized), ty: &Ty) -> Interval<'a> {
+        let mut chain = constraint_chain(&self.hir.context, target);
+        let Some(declared) = chain.next() else {
+            return Interval::default();
+        };
+        let local_has_range = is_range(declared.constraints.lower.as_ref())
+            || is_range(declared.constraints.upper.as_ref());
+        let mut interval = Interval {
+            lower: self.bound(declared.constraints.lower.as_ref(), ty),
+            upper: self.bound(declared.constraints.upper.as_ref(), ty),
+        };
+        self.check_type_endpoints(&interval, ty);
+        if local_has_range {
+            return interval;
         }
-        self.check_min_max_annotations(annotations, ty);
+
+        for level in chain {
+            if interval.lower.is_some() && interval.upper.is_some() {
+                break;
+            }
+            let lower = level.constraints.lower.as_ref();
+            let upper = level.constraints.upper.as_ref();
+            if is_range(lower) || is_range(upper) {
+                break;
+            }
+            interval.lower = interval.lower.or(self.bound(lower, ty));
+            interval.upper = interval.upper.or(self.bound(upper, ty));
+        }
+        interval
+    }
+
+    fn check_type_endpoints(&self, interval: &Interval<'a>, ty: &Ty) {
+        let Some((type_min, type_max)) = self.get_type_bounds(ty) else {
+            return;
+        };
+
+        if let Some(lower) = interval.lower
+            && lower.exclusive
+            && let BoundValue::Integer(value) = lower.value
+            && value == type_max
+        {
+            self.report_excludes_type(&lower, type_min, type_max, "greater");
+        }
+        if let Some(upper) = interval.upper
+            && upper.exclusive
+            && let BoundValue::Integer(value) = upper.value
+            && value == type_min
+        {
+            self.report_excludes_type(&upper, type_min, type_max, "less");
+        }
+    }
+
+    fn report_excludes_type(&self, bound: &Bound<'_>, type_min: i128, type_max: i128, side: &str) {
+        let diag = self
+            .ctx
+            .diag_span(
+                Self::name(),
+                Self::category(),
+                format!(
+                    "@{} value {} leaves no valid values for the type",
+                    bound.name, bound.value
+                ),
+                Label::new(bound.annotation.ident.span).message(format!(
+                    "no value of the type is {side} than {}",
+                    bound.value
+                )),
+            )
+            .help(format!("valid range is {type_min}..{type_max}"));
+        Self::report(self.ctx, diag);
+    }
+
+    fn float_precision(&self, ty: &Ty) -> FloatPrecision {
+        if matches!(
+            self.hir.context.resolve_ty(ty).kind,
+            TyKind::Primitive(PrimitiveTy::Float32)
+        ) {
+            FloatPrecision::Single
+        } else {
+            FloatPrecision::Double
+        }
+    }
+
+    fn check_order(&self, interval: &Interval<'a>, ty: &Ty) -> bool {
+        let (Some(lower), Some(upper)) = (interval.lower, interval.upper) else {
+            return false;
+        };
+        if !lower.is_local() && !upper.is_local() {
+            return false;
+        }
+        if std::ptr::eq(lower.annotation, upper.annotation) {
+            return false;
+        }
+        if !is_empty_interval(&lower, &upper, self.float_precision(ty)) {
+            return false;
+        }
+
+        let (message, help) = if lower.value.is_greater_than(upper.value) {
+            (
+                format!(
+                    "@{} value ({}) is greater than @{} value ({})",
+                    lower.name, lower.value, upper.name, upper.value
+                ),
+                format!(
+                    "ensure @{} is less than or equal to @{}",
+                    lower.name, upper.name
+                ),
+            )
+        } else {
+            (
+                format!(
+                    "@{} value ({}) and @{} value ({}) leave no valid values",
+                    lower.name, lower.value, upper.name, upper.value
+                ),
+                "an exclusive bound excludes its own value; ensure at least one value lies \
+                 between the bounds"
+                    .to_string(),
+            )
+        };
+        let label = |bound: &Bound<'_>, local_message: &str| match bound.typedef {
+            Some(typedef) => Label::new(bound.annotation.ident.span)
+                .message(format!("@{} on typedef `{typedef}`", bound.name)),
+            None => Label::new(bound.annotation.ident.span).message(local_message.to_string()),
+        };
+        let (primary, secondary) = if lower.is_local() {
+            (
+                label(&lower, "min value here"),
+                label(&upper, "max value here"),
+            )
+        } else {
+            (
+                label(&upper, "max value here"),
+                label(&lower, "min value here"),
+            )
+        };
+
+        let diag = self
+            .ctx
+            .diag_span(Self::name(), Self::category(), message, primary)
+            .label(secondary)
+            .help(help);
+        Self::report(self.ctx, diag);
+        true
+    }
+
+    fn enumerator_values(&self, ty: &Ty) -> Option<(&'a str, Vec<i128>)> {
+        let TyKind::Adt(def_id) = self.hir.context.resolve_ty(ty).kind else {
+            return None;
+        };
+        let def = self.hir.context.type_of(def_id);
+        let DefKind::Enum(enum_ty) = &def.kind else {
+            return None;
+        };
+        let values = enum_ty
+            .fields
+            .iter()
+            .filter_map(|&field_id| match &self.hir.context.type_of(field_id).kind {
+                DefKind::Const(constant) => self.numeric_integer(&constant.value),
+                _ => None,
+            })
+            .collect();
+        Some((def.ident.name.as_str(), values))
+    }
+
+    fn check_enum_domain(&self, interval: &Interval<'a>, ty: &Ty) {
+        let bounds: Vec<Bound<'a>> = [interval.lower, interval.upper]
+            .into_iter()
+            .flatten()
+            .collect();
+        if !bounds.iter().any(Bound::is_local) {
+            return;
+        }
+        let Some((enum_name, values)) = self.enumerator_values(ty) else {
+            return;
+        };
+        let satisfies = |interval: &Interval<'_>, value: i128| {
+            let above = interval.lower.is_none_or(|lower| match lower.value {
+                BoundValue::Integer(low) if lower.exclusive => value > low,
+                BoundValue::Integer(low) => value >= low,
+                BoundValue::Float(_) => true,
+            });
+            let below = interval.upper.is_none_or(|upper| match upper.value {
+                BoundValue::Integer(high) if upper.exclusive => value < high,
+                BoundValue::Integer(high) => value <= high,
+                BoundValue::Float(_) => true,
+            });
+            above && below
+        };
+        let inherited = Interval {
+            lower: interval.lower.filter(|bound| !bound.is_local()),
+            upper: interval.upper.filter(|bound| !bound.is_local()),
+        };
+        if values.is_empty()
+            || values.iter().any(|&value| satisfies(interval, value))
+            || !values.iter().any(|&value| satisfies(&inherited, value))
+        {
+            return;
+        }
+
+        let label = |bound: &Bound<'_>| {
+            let span = bound.annotation.ident.span;
+            match bound.typedef {
+                Some(typedef) => {
+                    Label::new(span).message(format!("@{} on typedef `{typedef}`", bound.name))
+                }
+                None => Label::new(span).message(format!("@{} value {}", bound.name, bound.value)),
+            }
+        };
+        let mut ordered = bounds.clone();
+        ordered.sort_by_key(|bound| !bound.is_local());
+        let mut diag = self.ctx.diag_span(
+            Self::name(),
+            Self::category(),
+            format!("bounds leave no valid enumerator of `{enum_name}`"),
+            label(&ordered[0]),
+        );
+        for bound in &ordered[1..] {
+            diag = diag.label(label(bound));
+        }
+        let listed = values
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        diag = diag.help(format!("`{enum_name}` enumerator values are {listed}"));
+        Self::report(self.ctx, diag);
+    }
+
+    fn is_numeric_target(&self, ty: &Ty) -> bool {
+        match self.hir.context.resolve_ty(ty).kind {
+            TyKind::Primitive(PrimitiveTy::Void | PrimitiveTy::Bool) => false,
+            TyKind::Primitive(_) | TyKind::Fixed => true,
+            TyKind::Adt(def_id) => {
+                matches!(self.hir.context.type_of(def_id).kind, DefKind::Enum(_))
+            }
+            _ => false,
+        }
+    }
+
+    fn check_target_type(&self, annotations: &[Ann], ty: &Ty) -> bool {
+        if self.is_numeric_target(ty) {
+            return true;
+        }
+        for annotation in annotations {
+            if let Some(kind) = constraint_kind(&self.hir.context, annotation)
+                && kind.is_numeric_bound()
+            {
+                let diag = self.ctx.diag_span(
+                    Self::name(),
+                    Self::category(),
+                    format!(
+                        "@{} applies only to numeric, character, and enum types",
+                        kind.name()
+                    ),
+                    Label::new(annotation.ident.span).message("target type is not numeric"),
+                );
+                Self::report(self.ctx, diag);
+            }
+        }
+        false
+    }
+
+    fn check_annotations(&self, target: &'a (impl ConstraintTarget + ?Sized)) {
+        let Some(ty) = target.ty() else {
+            return;
+        };
+        if !self.check_target_type(target.annotations(), ty) {
+            return;
+        }
+        self.check_annotation_values(target.annotations(), ty);
+        let interval = self.interval(target, ty);
+        if !self.check_order(&interval, ty) {
+            self.check_enum_domain(&interval, ty);
+        }
     }
 }
 
@@ -379,36 +749,24 @@ impl<'a> Visitor<'a> for RangeBound<'a> {
     }
 
     fn visit_def(&mut self, def: &'a Def) {
-        match &def.kind {
-            DefKind::Const(const_ty) => {
-                self.check_annotations(&def.annotations, &const_ty.ty);
-            }
-            DefKind::Alias(alias_ty) => {
-                self.check_annotations(&def.annotations, &alias_ty.ty);
-            }
-            _ => {}
+        if matches!(def.kind, DefKind::Const(_) | DefKind::Alias(_)) {
+            self.check_annotations(def);
         }
         visit::walk_def(self, def);
     }
 
-    fn visit_struct(&mut self, _def: &'a Def, data: &'a ic_hir::hir::StructTy) {
-        for member in &data.members {
-            self.check_annotations(&member.annotations, &member.ty);
-        }
-        visit::walk_struct(self, data);
+    fn visit_member(&mut self, member: &'a Member) {
+        self.check_annotations(member);
+        visit::walk_member(self, member);
     }
 
-    fn visit_union(&mut self, _def: &'a Def, data: &'a ic_hir::hir::UnionTy) {
-        for variant in &data.variants {
-            self.check_annotations(&variant.annotations, &variant.ty);
-        }
-        visit::walk_union(self, data);
+    fn visit_variant(&mut self, variant: &'a Variant) {
+        self.check_annotations(variant);
+        visit::walk_variant(self, variant);
     }
 
-    fn visit_except(&mut self, _def: &'a Def, data: &'a ic_hir::hir::ExceptTy) {
-        for member in &data.members {
-            self.check_annotations(&member.annotations, &member.ty);
-        }
-        visit::walk_except(self, data);
+    fn visit_ann_param(&mut self, param: &'a AnnParam) {
+        self.check_annotations(param);
+        visit::walk_ann_param(self, param);
     }
 }

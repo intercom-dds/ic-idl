@@ -1,0 +1,14 @@
+---
+source: crates/ic-lint/tests/validation_constraint.rs
+expression: test_lint_hir(source)
+---
+⨯ validation-constraint: @ext::pattern(kind = PYTHON) is already defined on typedef `Lower`
+  @ test.idl:4:2
+
+ 2 │ @ext::pattern(value = "^[a-z]+$", kind = PYTHON) typedef string Lower;
+   │  ˆˆˆˆˆˆˆˆˆˆˆˆ @ext::pattern(kind = PYTHON) already defined on `Lower`
+ 3 │ typedef Lower Word;
+ 4 │ @ext::pattern(value = "^[a-z]{1,4}$", kind = PYTHON) typedef Word ShortWord;
+   │  ˆˆˆˆˆˆˆˆˆˆˆˆ @ext::pattern(kind = PYTHON) on typedef
+
+  ? remove @ext::pattern(kind = PYTHON) from one of the typedefs

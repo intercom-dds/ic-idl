@@ -1,0 +1,13 @@
+---
+source: crates/ic-hir/tests/annotation_tests.rs
+expression: diagnostics
+---
+⨯: undefined constant or enum value `EXCLUSIVE`
+  @ test.idl:3:18
+
+ 2 │ struct Limits {
+ 3 │     @min(EXCLUSIVE) long value;
+   │          ˆˆˆˆˆˆˆˆˆ evaluation error
+ 4 │ };
+
+  * check that the name is spelled correctly

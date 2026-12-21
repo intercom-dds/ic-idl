@@ -1,0 +1,16 @@
+---
+source: crates/ic-lint/tests/duplicate_bounds.rs
+expression: test_lint_hir(source)
+---
+⨯ duplicate-bounds: @range cannot be used together with @max
+  @ test.idl:3:6
+
+ 2 │ struct Foo {
+ 3 │     @range(min = 1, max = 100)
+   │      ˆˆˆˆˆ @range annotation here
+ 4 │     @max(value = 99, bound = EXCLUSIVE)
+   │      ˆˆˆ @max annotation here
+ 5 │     int32 value;
+ 6 │ };
+
+  ? use either @range or @min/@max, not both

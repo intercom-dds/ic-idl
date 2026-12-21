@@ -147,7 +147,7 @@ fn unused_primitive(ctx: &Context, union_ty: &UnionTy, primitive: PrimitiveTy) -
 fn primitive_range(primitive: PrimitiveTy) -> Option<(i128, i128)> {
     Some(match primitive {
         PrimitiveTy::Bool => (0, 1),
-        PrimitiveTy::Char | PrimitiveTy::UInt8 => (0, i128::from(u8::MAX)),
+        PrimitiveTy::Char | PrimitiveTy::Octet | PrimitiveTy::UInt8 => (0, i128::from(u8::MAX)),
         PrimitiveTy::WChar | PrimitiveTy::UInt16 => (0, i128::from(u16::MAX)),
         PrimitiveTy::Int8 => (i128::from(i8::MIN), i128::from(i8::MAX)),
         PrimitiveTy::Int16 => (i128::from(i16::MIN), i128::from(i16::MAX)),
@@ -165,7 +165,7 @@ fn primitive_value(primitive: PrimitiveTy, value: i128) -> Option<Numeric> {
         PrimitiveTy::Char => Numeric::Char(char::from_u32(u32::try_from(value).ok()?)?),
         PrimitiveTy::WChar => Numeric::WChar(char::from_u32(u32::try_from(value).ok()?)?),
         PrimitiveTy::Int8 => Numeric::Int8(i8::try_from(value).ok()?),
-        PrimitiveTy::UInt8 => Numeric::UInt8(u8::try_from(value).ok()?),
+        PrimitiveTy::Octet | PrimitiveTy::UInt8 => Numeric::UInt8(u8::try_from(value).ok()?),
         PrimitiveTy::Int16 => Numeric::Int16(i16::try_from(value).ok()?),
         PrimitiveTy::UInt16 => Numeric::UInt16(u16::try_from(value).ok()?),
         PrimitiveTy::Int32 => Numeric::Int32(i32::try_from(value).ok()?),

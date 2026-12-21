@@ -43,6 +43,7 @@ fn primitive_type(prim: PrimitiveTy) -> &'static str {
         PrimitiveTy::Bool => "bool",
         PrimitiveTy::Char | PrimitiveTy::WChar => "str",
         PrimitiveTy::Int8
+        | PrimitiveTy::Octet
         | PrimitiveTy::UInt8
         | PrimitiveTy::Int16
         | PrimitiveTy::UInt16
@@ -61,6 +62,7 @@ fn primitive_default(prim: PrimitiveTy) -> &'static str {
         PrimitiveTy::Bool => "False",
         PrimitiveTy::Char | PrimitiveTy::WChar => "\"\\0\"",
         PrimitiveTy::Int8
+        | PrimitiveTy::Octet
         | PrimitiveTy::UInt8
         | PrimitiveTy::Int16
         | PrimitiveTy::UInt16

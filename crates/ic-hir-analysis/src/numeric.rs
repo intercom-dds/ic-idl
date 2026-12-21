@@ -71,7 +71,9 @@ pub fn coerce(value: &Numeric, primitive: PrimitiveTy) -> Option<Numeric> {
 
             Some(match primitive {
                 PrimitiveTy::Int8 => Numeric::Int8(i8::try_from(value).ok()?),
-                PrimitiveTy::UInt8 => Numeric::UInt8(u8::try_from(value).ok()?),
+                PrimitiveTy::Octet | PrimitiveTy::UInt8 => {
+                    Numeric::UInt8(u8::try_from(value).ok()?)
+                }
                 PrimitiveTy::Int16 => Numeric::Int16(i16::try_from(value).ok()?),
                 PrimitiveTy::UInt16 => Numeric::UInt16(u16::try_from(value).ok()?),
                 PrimitiveTy::Int32 => Numeric::Int32(i32::try_from(value).ok()?),

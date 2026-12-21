@@ -765,7 +765,7 @@ fn type_name(prim: PrimitiveTy) -> &'static str {
         PrimitiveTy::Char => "char8",
         PrimitiveTy::WChar => "char16",
         PrimitiveTy::Int8 => "int8",
-        PrimitiveTy::UInt8 => "uint8",
+        PrimitiveTy::Octet | PrimitiveTy::UInt8 => "uint8",
         PrimitiveTy::Int16 => "int16",
         PrimitiveTy::UInt16 => "uint16",
         PrimitiveTy::Int32 => "int32",

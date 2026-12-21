@@ -258,6 +258,7 @@ impl<'ctx> TypeItemProcessor<'ctx> {
                 PrimitiveTy::Bool
                     | PrimitiveTy::Char
                     | PrimitiveTy::WChar
+                    | PrimitiveTy::Octet
                     | PrimitiveTy::Int8
                     | PrimitiveTy::UInt8
                     | PrimitiveTy::Int16

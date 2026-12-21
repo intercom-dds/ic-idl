@@ -176,6 +176,7 @@ impl<'a> TsGen<'a> {
             PrimitiveTy::Bool => "boolean",
             PrimitiveTy::Char | PrimitiveTy::WChar => "string",
             PrimitiveTy::Int8
+            | PrimitiveTy::Octet
             | PrimitiveTy::UInt8
             | PrimitiveTy::Int16
             | PrimitiveTy::UInt16
@@ -242,6 +243,7 @@ impl<'a> TsGen<'a> {
             TyKind::Fixed
             | TyKind::Primitive(
                 PrimitiveTy::Int8
+                | PrimitiveTy::Octet
                 | PrimitiveTy::UInt8
                 | PrimitiveTy::Int16
                 | PrimitiveTy::UInt16

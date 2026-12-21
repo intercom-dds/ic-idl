@@ -265,7 +265,7 @@ pub fn rust_primitive(ty: PrimitiveTy) -> &'static str {
         PrimitiveTy::Void => "()",
         PrimitiveTy::Bool => "bool",
         PrimitiveTy::Int8 => "i8",
-        PrimitiveTy::UInt8 => "u8",
+        PrimitiveTy::Octet | PrimitiveTy::UInt8 => "u8",
         PrimitiveTy::Int16 => "i16",
         PrimitiveTy::UInt16 => "u16",
         PrimitiveTy::Int32 => "i32",

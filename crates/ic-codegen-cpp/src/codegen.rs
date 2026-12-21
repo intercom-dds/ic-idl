@@ -221,6 +221,7 @@ impl<'a> CppGen<'a> {
         match self.hir.context.resolve_ty(ty).kind {
             TyKind::Primitive(
                 prim @ (PrimitiveTy::Int8
+                | PrimitiveTy::Octet
                 | PrimitiveTy::UInt8
                 | PrimitiveTy::Int16
                 | PrimitiveTy::UInt16),
@@ -243,6 +244,7 @@ impl<'a> CppGen<'a> {
                     | PrimitiveTy::Int16
                     | PrimitiveTy::Int32
                     | PrimitiveTy::Int64
+                    | PrimitiveTy::Octet
                     | PrimitiveTy::UInt8
                     | PrimitiveTy::UInt16
                     | PrimitiveTy::UInt32
@@ -697,7 +699,9 @@ impl<'a> CppGen<'a> {
         match prim {
             PrimitiveTy::Bool => "false",
             PrimitiveTy::Int8 | PrimitiveTy::Int16 | PrimitiveTy::Int32 | PrimitiveTy::Int64 => "0",
-            PrimitiveTy::UInt8 | PrimitiveTy::UInt16 | PrimitiveTy::UInt32 => "0U",
+            PrimitiveTy::Octet | PrimitiveTy::UInt8 | PrimitiveTy::UInt16 | PrimitiveTy::UInt32 => {
+                "0U"
+            }
             PrimitiveTy::UInt64 => "0ULL",
             PrimitiveTy::Float32 | PrimitiveTy::Float64 | PrimitiveTy::Float128 => "0.0",
             PrimitiveTy::Char => "'\\0'",
@@ -1250,7 +1254,7 @@ pub(crate) fn cpp_primitive(prim: PrimitiveTy) -> &'static str {
         PrimitiveTy::Char => "char",
         PrimitiveTy::WChar => "char16_t",
         PrimitiveTy::Int8 => "int8_t",
-        PrimitiveTy::UInt8 => "uint8_t",
+        PrimitiveTy::Octet | PrimitiveTy::UInt8 => "uint8_t",
         PrimitiveTy::Int16 => "int16_t",
         PrimitiveTy::UInt16 => "uint16_t",
         PrimitiveTy::Int32 => "int32_t",

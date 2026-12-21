@@ -101,7 +101,7 @@ impl UnreachableUnionCases<'_> {
                 PrimitiveTy::Int16 => Some((i64::from(i16::MIN), i64::from(i16::MAX))),
                 PrimitiveTy::Int32 => Some((i64::from(i32::MIN), i64::from(i32::MAX))),
                 PrimitiveTy::Int64 => Some((i64::MIN, i64::MAX)),
-                PrimitiveTy::UInt8 => Some((0, i64::from(u8::MAX))),
+                PrimitiveTy::Octet | PrimitiveTy::UInt8 => Some((0, i64::from(u8::MAX))),
                 PrimitiveTy::UInt16 => Some((0, i64::from(u16::MAX))),
                 PrimitiveTy::UInt32 => Some((0, i64::from(u32::MAX))),
                 PrimitiveTy::UInt64 => Some((0, i64::MAX)),
@@ -138,6 +138,7 @@ impl UnreachableUnionCases<'_> {
                 PrimitiveTy::Bool
                     | PrimitiveTy::Char
                     | PrimitiveTy::WChar
+                    | PrimitiveTy::Octet
                     | PrimitiveTy::UInt8
                     | PrimitiveTy::UInt16
                     | PrimitiveTy::UInt32
@@ -155,7 +156,9 @@ impl UnreachableUnionCases<'_> {
         match ty_kind {
             TyKind::Primitive(prim) => match prim {
                 PrimitiveTy::Bool => i64::from((value as u8) & 1),
-                PrimitiveTy::Char | PrimitiveTy::UInt8 => i64::from(value as u8),
+                PrimitiveTy::Char | PrimitiveTy::Octet | PrimitiveTy::UInt8 => {
+                    i64::from(value as u8)
+                }
                 PrimitiveTy::WChar | PrimitiveTy::UInt16 => i64::from(value as u16),
                 PrimitiveTy::UInt32 => i64::from(value as u32),
                 PrimitiveTy::UInt64 => value as u64 as i64,

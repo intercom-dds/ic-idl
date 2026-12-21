@@ -42,6 +42,7 @@ pub enum PrimitiveTy {
     Bool,
     Char,
     WChar,
+    Octet,
     Int8,
     UInt8,
     Int16,
@@ -63,6 +64,7 @@ impl PrimitiveTy {
             PrimitiveTy::Bool => "boolean",
             PrimitiveTy::Char => "char",
             PrimitiveTy::WChar => "wchar",
+            PrimitiveTy::Octet => "octet",
             PrimitiveTy::Int8 => "int8",
             PrimitiveTy::UInt8 => "uint8",
             PrimitiveTy::Int16 => "int16",
@@ -85,7 +87,7 @@ impl PrimitiveTy {
             PrimitiveTy::Char => "char",
             PrimitiveTy::WChar => "wchar",
             PrimitiveTy::Int8 => "int8",
-            PrimitiveTy::UInt8 => "octet",
+            PrimitiveTy::Octet | PrimitiveTy::UInt8 => "octet",
             PrimitiveTy::Int16 => "short",
             PrimitiveTy::UInt16 => "unsigned short",
             PrimitiveTy::Int32 => "long",
@@ -102,7 +104,11 @@ impl PrimitiveTy {
     pub fn size(&self) -> usize {
         match self {
             PrimitiveTy::Void => 0,
-            PrimitiveTy::Bool | PrimitiveTy::Char | PrimitiveTy::Int8 | PrimitiveTy::UInt8 => 1,
+            PrimitiveTy::Bool
+            | PrimitiveTy::Char
+            | PrimitiveTy::Octet
+            | PrimitiveTy::Int8
+            | PrimitiveTy::UInt8 => 1,
             PrimitiveTy::WChar | PrimitiveTy::Int16 | PrimitiveTy::UInt16 => 2,
             PrimitiveTy::Int32 | PrimitiveTy::UInt32 | PrimitiveTy::Float32 => 4,
             PrimitiveTy::Int64 | PrimitiveTy::UInt64 | PrimitiveTy::Float64 => 8,

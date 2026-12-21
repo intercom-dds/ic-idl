@@ -193,6 +193,7 @@ impl ExhaustiveUnionDefaultLint<'_> {
     ) {
         let (min, max, type_name) = match prim {
             PrimitiveTy::Int8 => (i64::from(i8::MIN), i64::from(i8::MAX), "int8"),
+            PrimitiveTy::Octet => (i64::from(u8::MIN), i64::from(u8::MAX), "octet"),
             PrimitiveTy::UInt8 => (i64::from(u8::MIN), i64::from(u8::MAX), "uint8"),
             PrimitiveTy::Int16 => (i64::from(i16::MIN), i64::from(i16::MAX), "int16"),
             PrimitiveTy::UInt16 => (i64::from(u16::MIN), i64::from(u16::MAX), "uint16"),

@@ -69,7 +69,7 @@ impl<'a> CGen<'a> {
             PrimitiveTy::Char => "char",
             PrimitiveTy::WChar => "char16_t",
             PrimitiveTy::Int8 => "int8_t",
-            PrimitiveTy::UInt8 => "uint8_t",
+            PrimitiveTy::Octet | PrimitiveTy::UInt8 => "uint8_t",
             PrimitiveTy::Int16 => "int16_t",
             PrimitiveTy::UInt16 => "uint16_t",
             PrimitiveTy::Int32 => "int32_t",

@@ -177,6 +177,7 @@ impl<'a> JsonSchemaGen<'a> {
                 PrimitiveTy::Bool => "boolean",
                 PrimitiveTy::Char | PrimitiveTy::WChar => "string",
                 PrimitiveTy::Int8
+                | PrimitiveTy::Octet
                 | PrimitiveTy::UInt8
                 | PrimitiveTy::Int16
                 | PrimitiveTy::UInt16

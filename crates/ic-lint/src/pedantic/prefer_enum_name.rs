@@ -154,7 +154,7 @@ impl PreferEnumName<'_> {
         }
     }
 
-    fn find_default_enum_literal<'m>(&self, member: &'m Member) -> Option<(String, &'m AnnArg)> {
+    fn find_default_enum_literal<'m>(&'m self, member: &'m Member) -> Option<(String, &'m AnnArg)> {
         let arg = default_annotation(&self.hir.context, member)?
             .args
             .first()?;

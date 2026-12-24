@@ -36,7 +36,7 @@ use ic_hir::hir::{
     AliasTy, Ann, BitmaskTy, ConstTy, Def, DefId, DefKind, EnumTy, ExceptTy, InterfaceTy, Numeric,
     ParamKind, PrimitiveTy, ProtoTy, StructTy, Ty, TyKind, UnionTy, ValueTy,
 };
-use ic_hir_analysis::annotation::{default_value, doc, is_optional};
+use ic_hir_analysis::annotation::{MemberLike, default_value, doc, is_optional};
 use ic_vfs::SourceMap;
 
 use crate::imports::{ImportContext, collect_imports, is_exportable, path_root};

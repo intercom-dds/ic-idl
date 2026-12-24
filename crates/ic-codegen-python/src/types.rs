@@ -151,14 +151,6 @@ impl MemberKind<'_> {
             MemberKind::Variant(v) => &v.ident.name,
         }
     }
-
-    pub fn ty(&self) -> &Ty {
-        match self {
-            MemberKind::Member(m) => &m.ty,
-            MemberKind::Attrib(a) => &a.ty,
-            MemberKind::Variant(v) => &v.ty,
-        }
-    }
 }
 
 impl MemberLike for MemberKind<'_> {
@@ -167,6 +159,13 @@ impl MemberLike for MemberKind<'_> {
             MemberKind::Member(m) => m.annotations(),
             MemberKind::Attrib(a) => a.annotations(),
             MemberKind::Variant(v) => v.annotations(),
+        }
+    }
+    fn ty(&self) -> &Ty {
+        match self {
+            MemberKind::Member(m) => &m.ty,
+            MemberKind::Attrib(a) => &a.ty,
+            MemberKind::Variant(v) => &v.ty,
         }
     }
 }

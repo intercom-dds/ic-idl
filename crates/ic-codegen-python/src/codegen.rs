@@ -177,6 +177,7 @@ pub struct PyGen<'a, 'cb> {
 }
 
 impl<'a, 'cb> PyGen<'a, 'cb> {
+    #[must_use]
     pub fn new(
         hir: &'a ResolvedGraph,
         original_hir: &'a ResolvedGraph,

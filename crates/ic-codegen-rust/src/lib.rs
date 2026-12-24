@@ -30,7 +30,7 @@ mod helpers;
 mod literals;
 mod marshal;
 
-pub use codegen::file_path;
+pub use codegen::{RustGen, file_path};
 pub use helpers::scoped_name;
 use ic_cli::Command;
 use ic_emit::File;

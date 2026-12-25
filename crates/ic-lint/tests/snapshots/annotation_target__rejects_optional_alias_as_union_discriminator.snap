@@ -1,0 +1,16 @@
+---
+source: crates/ic-lint/tests/annotation_target.rs
+expression: output
+---
+⨯ annotation-target: `@optional` cannot be applied to union discriminators
+  @ test.idl:2:2
+
+ 2 │ @optional typedef long OptionalLong;
+   │  ˆˆˆˆˆˆˆˆ invalid annotation target
+ 3 │ 
+ 4 │ union OptionalDisc switch (OptionalLong) {
+   │                            ˆˆˆˆˆˆˆˆˆˆˆˆ used here
+ 5 │     case 1: string value;
+ 6 │ };
+
+  ? the annotation only can be applied to annotation members, struct members, union members, typedefs, exception members or valuetype members

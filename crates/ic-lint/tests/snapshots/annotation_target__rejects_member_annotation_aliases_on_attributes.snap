@@ -1,0 +1,73 @@
+---
+source: crates/ic-lint/tests/annotation_target.rs
+expression: output
+---
+⨯ annotation-target: `@optional` cannot be applied to attributes
+  @ test.idl:2:2
+
+  2 │ @optional typedef long OptionalLong;
+    │  ˆˆˆˆˆˆˆˆ invalid annotation target
+  3 │ @external typedef long ExternalLong;
+  4 │ @min(1) typedef long MinLong;
+  ··· │
+  7 │ interface Service {
+  8 │     attribute OptionalLong optional_value;
+    │               ˆˆˆˆˆˆˆˆˆˆˆˆ used here
+  9 │     attribute ExternalLong external_value;
+ 10 │     attribute MinLong min_value;
+
+  ? the annotation only can be applied to annotation members, struct members, union members, typedefs, exception members or valuetype members
+
+⨯ annotation-target: `@external` cannot be applied to attributes
+  @ test.idl:3:2
+
+  2 │ @optional typedef long OptionalLong;
+  3 │ @external typedef long ExternalLong;
+    │  ˆˆˆˆˆˆˆˆ invalid annotation target
+  4 │ @min(1) typedef long MinLong;
+  5 │ @default(1) typedef long DefaultLong;
+  ··· │
+  7 │ interface Service {
+  8 │     attribute OptionalLong optional_value;
+  9 │     attribute ExternalLong external_value;
+    │               ˆˆˆˆˆˆˆˆˆˆˆˆ used here
+ 10 │     attribute MinLong min_value;
+ 11 │     attribute DefaultLong default_value;
+
+  ? the annotation only can be applied to annotation members, struct members, union members, typedefs, exception members or valuetype members
+
+⨯ annotation-target: `@min` cannot be applied to attributes
+  @ test.idl:4:2
+
+  2 │ @optional typedef long OptionalLong;
+  3 │ @external typedef long ExternalLong;
+  4 │ @min(1) typedef long MinLong;
+    │  ˆˆˆ invalid annotation target
+  5 │ @default(1) typedef long DefaultLong;
+  ··· │
+  8 │     attribute OptionalLong optional_value;
+  9 │     attribute ExternalLong external_value;
+ 10 │     attribute MinLong min_value;
+    │               ˆˆˆˆˆˆˆ used here
+ 11 │     attribute DefaultLong default_value;
+ 12 │ };
+
+  ? the annotation only can be applied to annotation members, struct members, union members, typedefs, exception members or valuetype members
+
+⨯ annotation-target: `@default` cannot be applied to attributes
+  @ test.idl:5:2
+
+  3 │ @external typedef long ExternalLong;
+  4 │ @min(1) typedef long MinLong;
+  5 │ @default(1) typedef long DefaultLong;
+    │  ˆˆˆˆˆˆˆ invalid annotation target
+  6 │ 
+  7 │ interface Service {
+  ··· │
+  9 │     attribute ExternalLong external_value;
+ 10 │     attribute MinLong min_value;
+ 11 │     attribute DefaultLong default_value;
+    │               ˆˆˆˆˆˆˆˆˆˆˆ used here
+ 12 │ };
+
+  ? the annotation only can be applied to annotation members, struct members, union discriminators, union members, typedefs, exception members or valuetype members

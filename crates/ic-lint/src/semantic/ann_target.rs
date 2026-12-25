@@ -25,13 +25,16 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+use std::collections::BTreeSet;
+
 use ic_diagnostic::Label;
-use ic_hir::ResolvedGraph;
 use ic_hir::hir::{
     Ann, AnnotationTy, Attribute, BitsetTy, Decl, Def, DefFlags, DefKind, ExceptTy, Member,
-    ProtoTy, StructTy, UnionTy, ValueTy,
+    ProtoTy, StructTy, Ty, TyKind, UnionTy, ValueTy,
 };
 use ic_hir::visit::{self, Visitor};
+use ic_hir::{Context, ResolvedGraph};
+use ic_vfs::Span;
 
 use crate::{Category, Lint, LintCtx};
 
@@ -57,12 +60,13 @@ const EXCEPTION_DEF: Target = (1 << 16, "exceptions");
 const EXCEPTION_MEMBER: Target = (1 << 17, "exception members");
 const INTERFACE_DEF: Target = (1 << 18, "interfaces");
 const PROTOTYPE: Target = (1 << 19, "prototypes");
-const ATTRIBUTE_DEF: Target = (1 << 20, "attributes");
-const VALUETYPE_DEF: Target = (1 << 21, "valuetypes");
-const VALUETYPE_MEMBER: Target = (1 << 22, "valuetype members");
-const NATIVE_DEF: Target = (1 << 23, "native definitions");
+const PROTOTYPE_PARAM: Target = (1 << 20, "parameters");
+const ATTRIBUTE_DEF: Target = (1 << 21, "attributes");
+const VALUETYPE_DEF: Target = (1 << 22, "valuetypes");
+const VALUETYPE_MEMBER: Target = (1 << 23, "valuetype members");
+const NATIVE_DEF: Target = (1 << 24, "native definitions");
 
-const ALL_TARGETS: [Target; 24] = [
+const ALL_TARGETS: [Target; 25] = [
     ANNOTATION_DEF,
     ANNOTATION_MEMBER,
     MODULE_DEF,
@@ -83,6 +87,7 @@ const ALL_TARGETS: [Target; 24] = [
     EXCEPTION_MEMBER,
     INTERFACE_DEF,
     PROTOTYPE,
+    PROTOTYPE_PARAM,
     ATTRIBUTE_DEF,
     VALUETYPE_DEF,
     VALUETYPE_MEMBER,
@@ -95,7 +100,11 @@ pub struct AnnotationTarget<'a> {
 }
 
 impl AnnotationTarget<'_> {
-    fn check_annotations(&self, annotations: &[Ann], target: Target) {
+    fn check_alias_annotations(&self, ty: &Ty, target: Target) {
+        let annotations = alias_annotations(&self.hir.context, ty);
+        self.check_annotations(&annotations, target, Some(ty.span));
+    }
+    fn check_annotations(&self, annotations: &[Ann], target: Target, use_site: Option<Span>) {
         for annotation in annotations {
             let Some(allowed) = self.allowed_targets(annotation) else {
                 continue;
@@ -132,7 +141,7 @@ impl AnnotationTarget<'_> {
                 ),
             };
 
-            let diag = self
+            let mut diag = self
                 .ctx
                 .diag_span(
                     Self::name(),
@@ -141,6 +150,9 @@ impl AnnotationTarget<'_> {
                     Label::new(annotation.ident.span).message("invalid annotation target"),
                 )
                 .help(help);
+            if let Some(span) = use_site {
+                diag = diag.label(Label::new(span).message("used here"));
+            }
 
             Self::report(self.ctx, diag);
         }
@@ -163,7 +175,8 @@ impl AnnotationTarget<'_> {
 
     fn check_members(&self, members: &[Member], target: Target) {
         for member in members {
-            self.check_annotations(&member.annotations, target);
+            self.check_annotations(&member.annotations, target, None);
+            self.check_alias_annotations(&member.ty, target);
         }
     }
 }
@@ -215,14 +228,15 @@ impl<'a> Visitor<'a> for AnnotationTarget<'a> {
         };
 
         if let Some(target) = target {
-            self.check_annotations(&def.annotations, target);
+            self.check_annotations(&def.annotations, target, None);
         }
         visit::walk_def(self, def);
     }
 
     fn visit_annotation_def(&mut self, def: &'a Def, data: &'a AnnotationTy) {
         for member in &data.params {
-            self.check_annotations(&member.annotations, ANNOTATION_MEMBER);
+            self.check_annotations(&member.annotations, ANNOTATION_MEMBER, None);
+            self.check_alias_annotations(&member.ty, ANNOTATION_MEMBER);
         }
         visit::walk_annotation_def(self, def, data);
     }
@@ -238,27 +252,36 @@ impl<'a> Visitor<'a> for AnnotationTarget<'a> {
     }
 
     fn visit_union(&mut self, _def: &'a Def, data: &'a UnionTy) {
-        self.check_annotations(&data.disc.annotations, UNION_DISC);
-        for member in &data.variants {
-            self.check_annotations(&member.annotations, UNION_MEMBER);
+        self.check_annotations(&data.disc.annotations, UNION_DISC, None);
+        self.check_alias_annotations(&data.disc.ty, UNION_DISC);
+        for variant in &data.variants {
+            self.check_annotations(&variant.annotations, UNION_MEMBER, None);
+            self.check_alias_annotations(&variant.ty, UNION_MEMBER);
         }
         visit::walk_union(self, data);
     }
 
     fn visit_bitset(&mut self, _def: &'a Def, data: &'a BitsetTy) {
         for member in &data.fields {
-            self.check_annotations(&member.annotations, BITSET_MEMBER);
+            self.check_annotations(&member.annotations, BITSET_MEMBER, None);
+            self.check_alias_annotations(&member.ty, BITSET_MEMBER);
         }
         visit::walk_bitset(self, data);
     }
 
     fn visit_proto(&mut self, proto: &'a ProtoTy) {
-        self.check_annotations(&proto.annotations, PROTOTYPE);
+        self.check_annotations(&proto.annotations, PROTOTYPE, None);
+
+        for param in &proto.params {
+            self.check_annotations(&param.annotations, PROTOTYPE_PARAM, None);
+        }
+
         visit::walk_proto(self, proto);
     }
 
     fn visit_attribute(&mut self, attribute: &'a Attribute) {
-        self.check_annotations(&attribute.annotations, ATTRIBUTE_DEF);
+        self.check_annotations(&attribute.annotations, ATTRIBUTE_DEF, None);
+        self.check_alias_annotations(&attribute.ty, ATTRIBUTE_DEF);
         visit::walk_attribute(self, attribute);
     }
 
@@ -266,4 +289,21 @@ impl<'a> Visitor<'a> for AnnotationTarget<'a> {
         self.check_members(&data.members, VALUETYPE_MEMBER);
         visit::walk_valuetype(self, def, data);
     }
+}
+
+fn alias_annotations<'a>(ctx: &'a Context, mut ty: &'a Ty) -> Vec<Ann> {
+    let mut annotations = Vec::new();
+    let mut visited = BTreeSet::new();
+    while let TyKind::Adt(def_id) = ty.kind {
+        let def: &Def = ctx.type_of(def_id);
+        let DefKind::Alias(alias) = &def.kind else {
+            break;
+        };
+        if !visited.insert(def.id) {
+            break;
+        }
+        annotations.extend_from_slice(&def.annotations);
+        ty = &alias.ty;
+    }
+    annotations
 }

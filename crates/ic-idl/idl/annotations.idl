@@ -48,6 +48,7 @@ module ext {
             EXCEPTION_MEMBER,
             INTERFACE_DEF,
             PROTOTYPE,
+            PROTOTYPE_PARAM,
             ATTRIBUTE_DEF,
             VALUETYPE_DEF,
             VALUETYPE_MEMBER,
@@ -165,7 +166,7 @@ module ext {
     boolean value default TRUE;
 };
 
-@ext::annotation_target(STRUCT_DEF | UNION_DEF | TYPE_ALIAS)
+@ext::annotation_target(STRUCT_DEF | UNION_DEF)
 @annotation nested {
     boolean value default TRUE;
 };

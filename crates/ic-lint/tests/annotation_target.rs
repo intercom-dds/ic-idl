@@ -129,3 +129,131 @@ interface Service {
 
     assert_snapshot!(test_lint(source));
 }
+
+#[test]
+fn rejects_optional_alias_as_union_discriminator() {
+    let source = r"
+@optional typedef long OptionalLong;
+
+union OptionalDisc switch (OptionalLong) {
+    case 1: string value;
+};
+";
+
+    let output = test_lint_hir(source);
+    assert!(!output.is_empty(), "expected a diagnostic");
+    assert_snapshot!(output);
+}
+
+#[test]
+fn rejects_external_alias_as_union_discriminator() {
+    let source = r"
+@external typedef long ExternalLong;
+
+union ExternalDisc switch (ExternalLong) {
+    case 1: string value;
+};
+";
+
+    let output = test_lint_hir(source);
+    assert!(!output.is_empty(), "expected a diagnostic");
+    assert_snapshot!(output);
+}
+
+#[test]
+fn rejects_bound_aliases_as_union_discriminator() {
+    let source = r#"
+@min(1) typedef long MinLong;
+@max(5) typedef long MaxLong;
+@range(min = 1, max = 5) typedef long RangeLong;
+@unit("m") typedef long UnitLong;
+
+union MinDisc switch (MinLong) { case 1: long value; };
+union MaxDisc switch (MaxLong) { case 1: long value; };
+union RangeDisc switch (RangeLong) { case 1: long value; };
+union UnitDisc switch (UnitLong) { case 1: long value; };
+"#;
+
+    let output = test_lint_hir(source);
+    assert!(!output.is_empty(), "expected a diagnostic");
+    assert_snapshot!(output);
+}
+
+#[test]
+fn accepts_discriminator_annotations_through_aliases() {
+    let source = r"
+@default(1) typedef long DefaultLong;
+@try_construct(TRIM) typedef long TryConstructLong;
+
+union DefaultDisc switch (DefaultLong) { case 1: long value; };
+union TryConstructDisc switch (TryConstructLong) { case 1: long value; };
+";
+
+    let output = test_lint_hir(source);
+    assert!(
+        !output.contains("annotation-target"),
+        "expected no annotation-target warnings, got:\n{output}"
+    );
+}
+
+#[test]
+fn rejects_member_annotation_aliases_on_attributes() {
+    let source = r"
+@optional typedef long OptionalLong;
+@external typedef long ExternalLong;
+@min(1) typedef long MinLong;
+@default(1) typedef long DefaultLong;
+
+interface Service {
+    attribute OptionalLong optional_value;
+    attribute ExternalLong external_value;
+    attribute MinLong min_value;
+    attribute DefaultLong default_value;
+};
+";
+
+    let output = test_lint_hir(source);
+    assert!(!output.is_empty(), "expected a diagnostic");
+    assert_snapshot!(output);
+}
+
+#[test]
+fn accepts_member_annotation_aliases_on_operations() {
+    let source = r"
+@optional typedef long OptionalLong;
+@external typedef long ExternalLong;
+@range(min = 1, max = 5) typedef long RangeLong;
+
+interface Service {
+    OptionalLong optional_result();
+    ExternalLong external_result();
+    void call(in OptionalLong a, in ExternalLong b, in RangeLong c);
+};
+";
+
+    let output = test_lint_hir(source);
+    assert!(output.is_empty());
+}
+
+#[test]
+fn rejects_try_construct_alias_on_unsupported_members() {
+    let source = r"
+@try_construct(TRIM) typedef string TryConstructString;
+
+exception Failure {
+    TryConstructString reason;
+};
+
+valuetype Value {
+    public TryConstructString text;
+};
+
+@annotation configured {
+    TryConstructString text;
+};
+";
+
+    let output = test_lint_hir(source);
+    assert!(!output.is_empty(), "expected a diagnostic");
+    assert_snapshot!(output);
+}

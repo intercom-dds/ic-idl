@@ -408,6 +408,7 @@ pub fn fold_variant<F: Fold + ?Sized>(folder: &mut F, mut v: Variant) -> Variant
 
 pub fn fold_parameter<F: Fold + ?Sized>(folder: &mut F, mut p: Parameter) -> Parameter {
     p.ty = folder.fold_ty(p.ty);
+    p.annotations = fold_annotations(folder, p.annotations);
     p
 }
 

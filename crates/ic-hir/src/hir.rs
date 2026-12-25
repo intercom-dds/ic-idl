@@ -561,6 +561,7 @@ pub struct Parameter {
     pub ident: Ident,
     pub ty: Ty,
     pub kind: ParamKind,
+    pub annotations: Vec<Ann>,
 }
 
 #[derive(Debug, Clone)]

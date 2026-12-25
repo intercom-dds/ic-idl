@@ -38,6 +38,7 @@ use ic_hir::hir::{
 };
 use ic_hir_analysis::annotation::{MemberLike, bit_bound, default_value, is_external, is_optional};
 use ic_hir_analysis::enum_value::default_enumerator;
+use ic_hir_analysis::numeric::integer_value;
 use ic_vfs::{FileId, SourceMap};
 
 use crate::CppOptions;
@@ -552,6 +553,10 @@ impl<'a> CppGen<'a> {
         let narrow_int = expected_ty
             .and_then(|ty| self.narrow_int_type(ty))
             .filter(|_| external);
+        let bitmask = expected_ty
+            .filter(|ty| matches!(ty.kind, TyKind::Adt(def_id) if matches!(self.hir.context.base_def_of(def_id).kind, DefKind::Bitmask(_))
+                && integer_value(value).is_some()))
+            .map(|ty| self.cpp_type(ty, relative_def_opt));
 
         if let Some(ty) = expected_ty
             && external
@@ -560,6 +565,9 @@ impl<'a> CppGen<'a> {
         }
         if let Some(int_ty) = narrow_int {
             w!(w, int_ty, "{");
+        }
+        if let Some(bitmask) = &bitmask {
+            w!(w, bitmask, "{");
         }
 
         match value {
@@ -602,10 +610,10 @@ impl<'a> CppGen<'a> {
                 let name = self.scoped_name(*const_def_id, relative_def_opt);
                 w!(w, name);
             }
-            Numeric::Sequence { values, .. } => {
+            Numeric::Sequence { ty, values } => {
                 w!(w, "{");
                 for (i, elem) in values.iter().enumerate() {
-                    self.emit_numeric_value(w, elem, relative_def_opt);
+                    self.emit_numeric_value_with_ty(w, elem, ty, relative_def_opt, false);
                     if i < values.len() - 1 {
                         w!(w, ", ");
                     }
@@ -686,6 +694,9 @@ impl<'a> CppGen<'a> {
             }
         }
 
+        if bitmask.is_some() {
+            w!(w, "}");
+        }
         if narrow_int.is_some() {
             w!(w, "}");
         }

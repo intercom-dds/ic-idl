@@ -56,7 +56,7 @@ impl CppGen<'_> {
 
         w!(decl_w, "\n");
 
-        self.emit_members(decl_w, def, &struct_ty.members);
+        self.emit_members(decl_w, impl_w, def);
 
         w!(decl_w, "};\n\n");
 
@@ -98,7 +98,7 @@ impl CppGen<'_> {
 
         w!(decl_w, "\n");
 
-        self.emit_members(decl_w, def, &except_ty.members);
+        self.emit_members(decl_w, impl_w, def);
 
         w!(decl_w, "};\n\n");
 
@@ -113,12 +113,6 @@ impl CppGen<'_> {
             self.emit_struct_like_copy_constructor_and_operator_impl(impl_w, def, &all_members);
         }
         self.emit_struct_like_comparison_impl(impl_w, def, &all_members);
-    }
-
-    fn emit_members(&self, w: &mut Twine, def: &Def, members: &[ic_hir::hir::Member]) {
-        for member in members {
-            self.emit_member(w, &member.into(), def.id);
-        }
     }
 
     fn emit_exception_constructors(
@@ -166,8 +160,9 @@ impl CppGen<'_> {
         w!(impl_w, "std::runtime_error(\"", exception_name, "\")");
         for member in members {
             w!(impl_w, ",\n");
-            w!(impl_w, member);
-            self.emit_member_default(impl_w, &MemberKind::Member(member), def.id);
+            let member = MemberKind::Member(member);
+            w!(impl_w, self.member_name(&member));
+            self.emit_member_default(impl_w, &member, def.id);
         }
         w!(impl_w, "{}\n\n");
 
@@ -189,9 +184,9 @@ impl CppGen<'_> {
 
             for (i, member) in members.iter().enumerate() {
                 if self.should_use_move(&member.ty, Some(member)) {
-                    w!(impl_w, member, "(std::move(a_", member, "))");
+                    w!(impl_w, self.member_name(&member.into()), "(std::move(a_", member, "))");
                 } else {
-                    w!(impl_w, member, "(a_", member, ")");
+                    w!(impl_w, self.member_name(&member.into()), "(a_", member, ")");
                 }
                 if i < members.len() - 1 {
                     w!(impl_w, ",\n");
@@ -259,7 +254,7 @@ impl CppGen<'_> {
             w!(w, "inline ", qualified_name, "::", struct_name, "() :\n");
             w.indent();
             for (i, member) in members.iter().enumerate() {
-                w!(w, member.name());
+                w!(w, self.member_name(member));
                 self.emit_member_default(w, member, def.id);
                 if i < members.len() - 1 {
                     w!(w, ",\n");
@@ -309,9 +304,9 @@ impl CppGen<'_> {
                     w!(w, ",\n\t");
                 }
                 if self.should_use_move(&member.ty, Some(member)) {
-                    w!(w, member, "(std::move(a_", member, "))");
+                    w!(w, self.member_name(&member.into()), "(std::move(a_", member, "))");
                 } else {
-                    w!(w, member, "(a_", member, ")");
+                    w!(w, self.member_name(&member.into()), "(a_", member, ")");
                 }
             }
         }
@@ -337,7 +332,7 @@ impl CppGen<'_> {
             w!(w, "return false;\n");
         } else {
             for (i, member) in all_members.iter().enumerate() {
-                let member_name = &member.name();
+                let member_name = &self.member_name(member);
                 if is_external(&self.hir.context, member) {
                     if i < all_members.len() - 1 {
                         w!(w, "if (this->", member_name, " && a_other.", member_name, ") {\n");
@@ -366,7 +361,7 @@ impl CppGen<'_> {
 
         w!(w, "inline bool ", qualified_name, "::operator==(const ", qualified_name, "&", param, ") const {\n");
         for member in all_members {
-            let member_name = &member.name();
+            let member_name = &self.member_name(member);
             if is_external(&self.hir.context, member) {
                 w!(w, "if (this->", member_name, " && a_other.", member_name, ") {\n");
                 w!(w, "if (!(*this->", member_name, " == *a_other.", member_name, ")) { return false; }\n");
@@ -398,7 +393,7 @@ impl CppGen<'_> {
         w!(w, "typename Archive::StructValue serializer(a_archive, a_info);\n");
 
         for (i, member) in all_members.iter().enumerate() {
-            w!(w, "serializer.io(a_info->members[", i.to_string(), "], a_value.", member.name(), ");\n");
+            w!(w, "serializer.io(a_info->members[", i.to_string(), "], a_value.", self.accessor_expr(member), ");\n");
         }
 
         w!(w, "}\n");
@@ -420,15 +415,16 @@ impl CppGen<'_> {
             w!(w, "inline ", struct_name, "::", def, "(const ", struct_name, "& a_other) {\n");
         }
         for member in all_members {
+            let member_name = self.member_name(member);
             if is_external(&self.hir.context, member) {
                 w!(
                     w,
-                    member.name(), " = a_other.", member.name(),
+                    member_name, " = a_other.", member_name,
                     " ? std::make_unique<", self.cpp_type(member.ty(), None),
-                    ">(*a_other.", member.name(), ") : nullptr;\n",
+                    ">(*a_other.", member_name, ") : nullptr;\n",
                 );
             } else {
-                w!(w, member.name(), " = a_other.", member.name(), ";\n");
+                w!(w, member_name, " = a_other.", member_name, ";\n");
             }
         }
         w!(w, "}\n");
@@ -438,15 +434,16 @@ impl CppGen<'_> {
             w!(w, "::std::runtime_error::operator=(a_other);\n");
         }
         for member in all_members {
+            let member_name = self.member_name(member);
             if is_external(&self.hir.context, member) {
                 w!(
                     w,
-                    member.name(), " = a_other.", member.name(),
+                    member_name, " = a_other.", member_name,
                     " ? std::make_unique<", self.cpp_type(member.ty(), None),
-                    ">(*a_other.", member.name(), ") : nullptr;\n",
+                    ">(*a_other.", member_name, ") : nullptr;\n",
                 );
             } else {
-                w!(w, member.name(), " = a_other.", member.name(), ";\n");
+                w!(w, member_name, " = a_other.", member_name, ";\n");
             }
         }
         w!(w, "return *this;\n");

@@ -1,0 +1,12 @@
+---
+source: crates/ic-lint/tests/range_check.rs
+expression: output
+---
+⨯ range-bound: value violates range of type `int32`
+  @ test.idl:3:26
+
+ 2 │ struct Data {
+ 3 │     @min(0) @default(-1) long value;
+   │      ˆˆˆ             ˆˆ value violates type range
+   │      └─ `@min` declared here
+ 4 │ };

@@ -1,0 +1,26 @@
+---
+source: crates/ic-lint/tests/range_check.rs
+expression: output
+---
+⨯ range-bound: value violates range of type `ranged`
+  @ test.idl:5:5
+
+ 2 │ @range(min = 0, max = 10)
+   │  ˆˆˆˆˆ `@range` declared here
+ 3 │ typedef long ranged;
+ 4 │ 
+ 5 │ const ranged TOO_LARGE = 11;
+   │ ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ value violates type range
+ 6 │ 
+ 7 │ struct Data {
+
+⨯ range-bound: value violates range of type `ranged`
+  @ test.idl:8:18
+
+  7 │ struct Data {
+  8 │     @default(-1) ranged too_small;
+    │              ˆˆ value violates type range
+  9 │ };
+  2 │ @range(min = 0, max = 10)
+    │  ˆˆˆˆˆ `@range` declared here
+  3 │ typedef long ranged;

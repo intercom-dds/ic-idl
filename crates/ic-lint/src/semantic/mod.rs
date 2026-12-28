@@ -51,6 +51,7 @@ pub mod member_id;
 pub mod multiple_default_cases;
 pub mod oneway;
 pub mod range_bound;
+pub mod range_check;
 pub mod recursive_type;
 pub mod redundant_inheritance;
 pub mod rpc_accessor;

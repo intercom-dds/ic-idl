@@ -1,0 +1,13 @@
+---
+source: crates/ic-lint/tests/range_check.rs
+expression: output
+---
+⨯ range-bound: value violates range of type `small`
+  @ test.idl:5:5
+
+ 2 │ @max(2.5)
+   │  ˆˆˆ `@max` declared here
+ 3 │ typedef long small;
+ 4 │ 
+ 5 │ const small TOO_LARGE = 3;
+   │ ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ value violates type range

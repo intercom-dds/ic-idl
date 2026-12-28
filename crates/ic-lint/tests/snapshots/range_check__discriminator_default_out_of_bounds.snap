@@ -1,0 +1,15 @@
+---
+source: crates/ic-lint/tests/range_check.rs
+expression: output
+---
+⨯ range-bound: value violates range of type `positive`
+  @ test.idl:5:35
+
+ 2 │ @min(0)
+   │  ˆˆˆ `@min` declared here
+ 3 │ typedef long positive;
+ 4 │ 
+ 5 │ union Choice switch (@default(-1) positive) {
+   │                               ˆˆ value violates type range
+ 6 │     case 1: long value;
+ 7 │ };

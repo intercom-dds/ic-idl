@@ -1,0 +1,13 @@
+---
+source: crates/ic-lint/tests/range_check.rs
+expression: output
+---
+⨯ range-bound: value violates range of type `positive`
+  @ test.idl:5:5
+
+ 2 │ @min(0)
+   │  ˆˆˆ `@min` declared here
+ 3 │ typedef double positive;
+ 4 │ 
+ 5 │ const positive NEGATIVE = -0.5;
+   │ ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ value violates type range

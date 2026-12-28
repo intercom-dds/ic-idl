@@ -571,6 +571,7 @@ define_lints! {
         semantic::member_id::MemberId,
         semantic::multiple_default_cases::MultipleDefaultCases,
         semantic::range_bound::RangeBound,
+        semantic::range_check::RangeCheck,
         semantic::recursive_type::RecursiveType,
         semantic::redundant_inheritance::RedundantInheritance,
         semantic::rpc_accessor::RpcAccessor,

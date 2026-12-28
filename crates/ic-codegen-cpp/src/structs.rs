@@ -27,7 +27,7 @@
 
 use ic_emit::printer::{Twine, w};
 use ic_hir::hir::{Def, DefKind, StructTy};
-use ic_hir_analysis::annotation::is_external;
+use ic_hir_analysis::annotation::{MemberLike, is_external};
 
 use crate::codegen::{CppGen, MemberKind};
 

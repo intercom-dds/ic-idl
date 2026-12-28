@@ -25,18 +25,24 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+use std::collections::BTreeSet;
+
 use ic_hir::Context;
 use ic_hir::hir::{
-    Ann, AnnParam, Attribute, Def, DefFlags, DefKind, Disc, Member, Numeric, Variant,
+    Ann, AnnParam, Attribute, Def, DefFlags, DefKind, Disc, Member, Numeric, Ty, TyKind, Variant,
 };
 
 pub trait MemberLike {
     fn annotations(&self) -> &[Ann];
+    fn ty(&self) -> &Ty;
 }
 
 impl MemberLike for Member {
     fn annotations(&self) -> &[Ann] {
         &self.annotations
+    }
+    fn ty(&self) -> &Ty {
+        &self.ty
     }
 }
 
@@ -44,11 +50,17 @@ impl MemberLike for Disc {
     fn annotations(&self) -> &[Ann] {
         &self.annotations
     }
+    fn ty(&self) -> &Ty {
+        &self.ty
+    }
 }
 
 impl MemberLike for Variant {
     fn annotations(&self) -> &[Ann] {
         &self.annotations
+    }
+    fn ty(&self) -> &Ty {
+        &self.ty
     }
 }
 
@@ -56,31 +68,29 @@ impl MemberLike for Attribute {
     fn annotations(&self) -> &[Ann] {
         &self.annotations
     }
-}
-
-pub trait ExternalTarget {
-    fn annotations(&self) -> &[Ann];
-}
-
-impl<T: MemberLike> ExternalTarget for T {
-    fn annotations(&self) -> &[Ann] {
-        MemberLike::annotations(self)
-    }
-}
-
-impl ExternalTarget for Def {
-    fn annotations(&self) -> &[Ann] {
-        &self.annotations
+    fn ty(&self) -> &Ty {
+        &self.ty
     }
 }
 
 pub trait DefaultTarget {
     fn annotations(&self) -> &[Ann];
+    fn ty(&self) -> Option<&Ty>;
+    fn alias<'a>(&'a self, ctx: &'a Context) -> Option<&'a Def> {
+        let TyKind::Adt(def_id) = self.ty()?.kind else {
+            return None;
+        };
+        let def = ctx.type_of(def_id);
+        matches!(def.kind, DefKind::Alias(_)).then_some(def)
+    }
 }
 
 impl<T: MemberLike> DefaultTarget for T {
     fn annotations(&self) -> &[Ann] {
         MemberLike::annotations(self)
+    }
+    fn ty(&self) -> Option<&Ty> {
+        Some(MemberLike::ty(self))
     }
 }
 
@@ -88,11 +98,46 @@ impl DefaultTarget for Def {
     fn annotations(&self) -> &[Ann] {
         &self.annotations
     }
+    fn ty(&self) -> Option<&Ty> {
+        let DefKind::Alias(alias_ty) = &self.kind else {
+            return None;
+        };
+        Some(&alias_ty.ty)
+    }
 }
 
 impl DefaultTarget for AnnParam {
     fn annotations(&self) -> &[Ann] {
         &self.annotations
+    }
+    fn ty(&self) -> Option<&Ty> {
+        Some(&self.ty)
+    }
+}
+
+pub trait ExternalTarget: DefaultTarget {
+    fn annotations(&self) -> &[Ann];
+    fn ty(&self) -> Option<&Ty>;
+}
+
+impl<T: MemberLike> ExternalTarget for T {
+    fn annotations(&self) -> &[Ann] {
+        MemberLike::annotations(self)
+    }
+    fn ty(&self) -> Option<&Ty> {
+        Some(MemberLike::ty(self))
+    }
+}
+
+impl ExternalTarget for Def {
+    fn annotations(&self) -> &[Ann] {
+        &self.annotations
+    }
+    fn ty(&self) -> Option<&Ty> {
+        let DefKind::Alias(alias_ty) = &self.kind else {
+            return None;
+        };
+        Some(&alias_ty.ty)
     }
 }
 
@@ -141,50 +186,53 @@ pub fn is_key(ctx: &Context, target: &impl MemberLike) -> bool {
     key_annotation(ctx, target).is_some()
 }
 
-pub fn optional_annotation<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Ann> {
-    enabled_bool_annotation(ctx, target.annotations(), "optional")
+pub fn optional_annotation<'a>(
+    ctx: &'a Context,
+    target: &'a impl DefaultTarget,
+) -> Option<&'a Ann> {
+    enabled_bool_annotation_with_aliases(ctx, target, "optional")
 }
 
 pub fn is_optional(ctx: &Context, target: &impl DefaultTarget) -> bool {
     optional_annotation(ctx, target).is_some()
 }
 
-pub fn default_annotation<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Ann> {
-    builtin_annotation(ctx, target.annotations(), "default")
+pub fn default_annotation<'a>(ctx: &'a Context, target: &'a impl DefaultTarget) -> Option<&'a Ann> {
+    builtin_annotation_with_aliases(ctx, target, "default")
 }
 
-pub fn default_value<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Numeric> {
+pub fn default_value<'a>(ctx: &'a Context, target: &'a impl DefaultTarget) -> Option<&'a Numeric> {
     default_annotation(ctx, target)
         .and_then(|annotation| annotation.args.first())
         .map(|argument| &argument.value)
 }
 
-pub fn min_annotation<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Ann> {
-    builtin_annotation(ctx, target.annotations(), "min")
+pub fn min_annotation<'a>(ctx: &'a Context, target: &'a impl DefaultTarget) -> Option<&'a Ann> {
+    builtin_annotation_with_aliases(ctx, target, "min")
 }
 
-pub fn min_value<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Numeric> {
+pub fn min_value<'a>(ctx: &'a Context, target: &'a impl DefaultTarget) -> Option<&'a Numeric> {
     min_annotation(ctx, target)
         .and_then(|annotation| annotation.args.first())
         .map(|argument| &argument.value)
 }
 
-pub fn max_annotation<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Ann> {
-    builtin_annotation(ctx, target.annotations(), "max")
+pub fn max_annotation<'a>(ctx: &'a Context, target: &'a impl DefaultTarget) -> Option<&'a Ann> {
+    builtin_annotation_with_aliases(ctx, target, "max")
 }
 
-pub fn max_value<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Numeric> {
+pub fn max_value<'a>(ctx: &'a Context, target: &'a impl DefaultTarget) -> Option<&'a Numeric> {
     max_annotation(ctx, target)
         .and_then(|annotation| annotation.args.first())
         .map(|argument| &argument.value)
 }
 
-pub fn range_annotation<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Ann> {
-    builtin_annotation(ctx, target.annotations(), "range")
+pub fn range_annotation<'a>(ctx: &'a Context, target: &'a impl DefaultTarget) -> Option<&'a Ann> {
+    builtin_annotation_with_aliases(ctx, target, "range")
 }
 
 pub fn range_values<'a>(
-    ctx: &Context,
+    ctx: &'a Context,
     target: &'a impl DefaultTarget,
 ) -> Option<(&'a Numeric, &'a Numeric)> {
     let annotation = range_annotation(ctx, target)?;
@@ -192,6 +240,17 @@ pub fn range_values<'a>(
         &annotation.args.first()?.value,
         &annotation.args.get(1)?.value,
     ))
+}
+
+pub fn ranged<'a>(
+    ctx: &'a ic_hir::Context,
+    target: &'a impl DefaultTarget,
+) -> (Option<&'a Numeric>, Option<&'a Numeric>) {
+    if let Some((min, max)) = range_values(ctx, target) {
+        (Some(min), Some(max))
+    } else {
+        (min_value(ctx, target), max_value(ctx, target))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -261,9 +320,12 @@ pub fn is_extensibility_annotation(ctx: &Context, annotation: &Ann) -> bool {
 }
 
 #[must_use]
-pub fn external_annotation<'a>(ctx: &Context, target: &'a impl ExternalTarget) -> Option<&'a Ann> {
-    enabled_bool_annotation(ctx, target.annotations(), "external")
-        .or_else(|| enabled_bool_annotation(ctx, target.annotations(), "shared"))
+pub fn external_annotation<'a>(
+    ctx: &'a Context,
+    target: &'a impl ExternalTarget,
+) -> Option<&'a Ann> {
+    enabled_bool_annotation_with_aliases(ctx, target, "external")
+        .or_else(|| enabled_bool_annotation_with_aliases(ctx, target, "shared"))
 }
 
 #[must_use]
@@ -336,6 +398,16 @@ pub fn enabled_bool_annotation<'a>(
     annotation_enabled(ctx, annotation).then_some(annotation)
 }
 
+#[must_use]
+pub fn enabled_bool_annotation_with_aliases<'a>(
+    ctx: &'a Context,
+    target: &'a impl DefaultTarget,
+    name: &str,
+) -> Option<&'a Ann> {
+    let annotation = builtin_annotation_with_aliases(ctx, target, name)?;
+    annotation_enabled(ctx, annotation).then_some(annotation)
+}
+
 fn annotation_enabled(ctx: &Context, annotation: &Ann) -> bool {
     annotation
         .args
@@ -352,6 +424,28 @@ pub fn builtin_annotation<'a>(
     annotations
         .iter()
         .find(|annotation| is_builtin_annotation(ctx, annotation, name))
+}
+
+#[must_use]
+pub fn builtin_annotation_with_aliases<'a>(
+    ctx: &'a Context,
+    target: &'a impl DefaultTarget,
+    name: &str,
+) -> Option<&'a Ann> {
+    if let Some(annotation) = builtin_annotation(ctx, target.annotations(), name) {
+        return Some(annotation);
+    }
+
+    let mut visited = BTreeSet::new();
+    let mut alias = target.alias(ctx);
+    while let Some(def) = alias.filter(|def| visited.insert(def.id)) {
+        if let Some(annotation) = builtin_annotation(ctx, &def.annotations, name) {
+            return Some(annotation);
+        }
+        alias = def.alias(ctx);
+    }
+
+    None
 }
 
 #[must_use]

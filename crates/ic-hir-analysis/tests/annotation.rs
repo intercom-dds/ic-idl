@@ -186,7 +186,7 @@ fn bounds_helpers_preserve_constant_references() {
 }
 
 #[test]
-fn bounds_helpers_ignore_custom_and_inherited_annotations() {
+fn bounds_helpers_inherit_from_aliases_and_ignore_custom_annotations() {
     let hir = common::parse_and_resolve_successfully(
         r"
         module Custom {
@@ -198,10 +198,14 @@ fn bounds_helpers_ignore_custom_and_inherited_annotations() {
         @min(1) @max(12) @range(min = 1, max = 12)
         typedef short Bounded;
 
+        @Custom::min(1) @Custom::max(12) @Custom::range(min = 1, max = 12)
+        typedef short CustomBounded;
+
         struct Properties {
             Bounded inherited;
             @Custom::min(1) @Custom::max(12)
             @Custom::range(min = 1, max = 12) short custom;
+            CustomBounded custom_inherited;
         };
         ",
     );
@@ -218,16 +222,90 @@ fn bounds_helpers_ignore_custom_and_inherited_annotations() {
         panic!("Expected struct")
     };
     let inherited = &properties.members[0];
-    let custom = &properties.members[1];
-    assert_eq!(min_value(&hir.context, inherited), None);
-    assert_eq!(max_value(&hir.context, inherited), None);
-    assert_eq!(range_values(&hir.context, inherited), None);
-    assert_eq!(min_value(&hir.context, custom), None);
-    assert_eq!(max_value(&hir.context, custom), None);
-    assert_eq!(range_values(&hir.context, custom), None);
-    assert!(min_annotation(&hir.context, custom).is_none());
-    assert!(max_annotation(&hir.context, custom).is_none());
-    assert!(range_annotation(&hir.context, custom).is_none());
+    assert_eq!(min_value(&hir.context, inherited), Some(&Numeric::Int32(1)));
+    assert_eq!(
+        max_value(&hir.context, inherited),
+        Some(&Numeric::Int32(12))
+    );
+    assert_eq!(
+        range_values(&hir.context, inherited),
+        Some((&Numeric::Int32(1), &Numeric::Int32(12)))
+    );
+
+    for custom in &properties.members[1..] {
+        assert_eq!(min_value(&hir.context, custom), None);
+        assert_eq!(max_value(&hir.context, custom), None);
+        assert_eq!(range_values(&hir.context, custom), None);
+        assert!(min_annotation(&hir.context, custom).is_none());
+        assert!(max_annotation(&hir.context, custom).is_none());
+        assert!(range_annotation(&hir.context, custom).is_none());
+    }
+}
+
+#[test]
+fn default_value_falls_back_to_aliases() {
+    let hir = common::parse_and_resolve_successfully(
+        r"
+        @default(1) typedef long Defaulted;
+        typedef Defaulted Inherited;
+        typedef Inherited InheritedTwice;
+        @default(2) typedef Defaulted Overridden;
+        typedef long Plain;
+
+        struct Properties {
+            Defaulted direct;
+            InheritedTwice chained;
+            Overridden nearest_alias;
+            @default(3) Defaulted member_override;
+            Plain plain_alias;
+            long no_alias;
+        };
+
+        union Choice switch (long) {
+            case 0: Inherited value;
+        };
+
+        interface Service {
+            attribute Inherited value;
+        };
+        ",
+    );
+    let value = |numeric: Option<&Numeric>| numeric.map(|n| hir.context.unsigned_value(n));
+    let alias_default = |name: &str| value(default_value(&hir.context, def(&hir, name)));
+
+    assert_eq!(alias_default("Defaulted"), Some(1));
+    assert_eq!(alias_default("InheritedTwice"), Some(1));
+    assert_eq!(alias_default("Overridden"), Some(2));
+    assert_eq!(alias_default("Plain"), None);
+
+    let DefKind::Struct(properties) = &def(&hir, "Properties").kind else {
+        panic!("Expected struct")
+    };
+    let member_default =
+        |index: usize| value(default_value(&hir.context, &properties.members[index]));
+
+    assert_eq!(member_default(0), Some(1));
+    assert_eq!(member_default(1), Some(1));
+    assert_eq!(member_default(2), Some(2));
+    assert_eq!(member_default(3), Some(3));
+    assert_eq!(member_default(4), None);
+    assert_eq!(member_default(5), None);
+
+    let DefKind::Union(choice) = &def(&hir, "Choice").kind else {
+        panic!("Expected union")
+    };
+    assert_eq!(
+        value(default_value(&hir.context, &choice.variants[0])),
+        Some(1)
+    );
+
+    let DefKind::Interface(service) = &def(&hir, "Service").kind else {
+        panic!("Expected interface")
+    };
+    assert_eq!(
+        value(default_value(&hir.context, &service.attributes[0])),
+        Some(1)
+    );
 }
 
 #[test]

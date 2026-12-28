@@ -30,7 +30,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use ic_hir::hir::{DefFlags, DefId, DefKind, Member, Numeric, PrimitiveTy, Ty, TyKind};
 use ic_hir::visit::Visitor;
 use ic_hir::{Context, ResolvedGraph};
-use ic_hir_analysis::annotation::{DefaultTarget, MemberLike, default_value};
+use ic_hir_analysis::annotation::{MemberLike, default_value};
 
 use crate::codegen::PyGen;
 use crate::py;
@@ -422,7 +422,7 @@ fn resolve_numeric(
 fn resolve_default_ty(
     hir: &ResolvedGraph,
     ty: &Ty,
-    member: &impl DefaultTarget,
+    member: &impl MemberLike,
     dep_ids: &mut HashSet<DefId>,
 ) {
     if let Some(value) = default_value(&hir.context, member) {
@@ -766,7 +766,7 @@ impl StdlibVisitor<'_> {
 
     fn visit_field_default<M>(&mut self, ty: &Ty, member: &M)
     where
-        M: MemberLike + DefaultTarget,
+        M: MemberLike,
     {
         let default_value = default_value(self.context, member);
 

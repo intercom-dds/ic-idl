@@ -142,12 +142,22 @@ module ext {
 
 @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
 @annotation min {
+    enum BoundKind {
+        INCLUSIVE,
+        EXCLUSIVE
+    };
     any value;
+    BoundKind bound default INCLUSIVE;
 };
 
 @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
 @annotation max {
+    enum BoundKind {
+        INCLUSIVE,
+        EXCLUSIVE
+    };
     any value;
+    BoundKind bound default INCLUSIVE;
 };
 
 @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
@@ -354,5 +364,31 @@ module ext {
 
     @annotation protobuf_type {
         string name;
+    };
+
+    @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
+    @annotation min_length {
+        unsigned long value;
+    };
+
+    @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
+    @annotation max_length {
+        unsigned long value;
+    };
+
+    @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
+    @annotation pattern {
+        enum PatternKind {
+            ECMA262,
+            PYTHON,
+            XSD
+        };
+        string value;
+        PatternKind kind;
+    };
+
+    @ext::annotation_target(ALL_MEMBERS | TYPE_ALIAS)
+    @annotation min_items {
+        unsigned long value;
     };
 }; // module ext

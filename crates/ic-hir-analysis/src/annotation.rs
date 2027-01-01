@@ -27,7 +27,7 @@
 
 use ic_hir::Context;
 use ic_hir::hir::{
-    Ann, AnnParam, Attribute, Def, DefFlags, DefKind, Disc, Member, Numeric, Variant,
+    Ann, AnnArg, AnnParam, Attribute, Def, DefFlags, DefKind, Disc, Member, Numeric, Variant,
 };
 
 pub trait MemberLike {
@@ -157,41 +157,6 @@ pub fn default_value<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Optio
     default_annotation(ctx, target)
         .and_then(|annotation| annotation.args.first())
         .map(|argument| &argument.value)
-}
-
-pub fn min_annotation<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Ann> {
-    builtin_annotation(ctx, target.annotations(), "min")
-}
-
-pub fn min_value<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Numeric> {
-    min_annotation(ctx, target)
-        .and_then(|annotation| annotation.args.first())
-        .map(|argument| &argument.value)
-}
-
-pub fn max_annotation<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Ann> {
-    builtin_annotation(ctx, target.annotations(), "max")
-}
-
-pub fn max_value<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Numeric> {
-    max_annotation(ctx, target)
-        .and_then(|annotation| annotation.args.first())
-        .map(|argument| &argument.value)
-}
-
-pub fn range_annotation<'a>(ctx: &Context, target: &'a impl DefaultTarget) -> Option<&'a Ann> {
-    builtin_annotation(ctx, target.annotations(), "range")
-}
-
-pub fn range_values<'a>(
-    ctx: &Context,
-    target: &'a impl DefaultTarget,
-) -> Option<(&'a Numeric, &'a Numeric)> {
-    let annotation = range_annotation(ctx, target)?;
-    Some((
-        &annotation.args.first()?.value,
-        &annotation.args.get(1)?.value,
-    ))
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -352,6 +317,94 @@ pub fn builtin_annotation<'a>(
     annotations
         .iter()
         .find(|annotation| is_builtin_annotation(ctx, annotation, name))
+}
+
+/// Finds an argument by parameter name, matching positional arguments against the parameter
+/// order of the annotation definition.
+#[must_use]
+pub fn annotation_argument<'a>(
+    ctx: &Context,
+    annotation: &'a Ann,
+    name: &str,
+) -> Option<&'a AnnArg> {
+    if let Some(argument) = annotation
+        .args
+        .iter()
+        .find(|argument| argument.ident.name == name)
+    {
+        return Some(argument);
+    }
+    let DefKind::Annotation(definition) = &ctx.base_def_of(annotation.def_id?).kind else {
+        return None;
+    };
+    let position = definition
+        .params
+        .iter()
+        .position(|param| param.ident.name == name)?;
+    annotation
+        .args
+        .iter()
+        .filter(|argument| argument.ident.name.is_empty())
+        .nth(position)
+}
+
+pub struct ResolvedArgument<'a> {
+    pub name: &'a str,
+    pub argument: &'a AnnArg,
+    pub is_default: bool,
+}
+
+#[must_use]
+pub fn annotation_parameters<'a>(ctx: &'a Context, annotation: &Ann) -> &'a [AnnParam] {
+    match annotation.def_id.map(|id| &ctx.base_def_of(id).kind) {
+        Some(DefKind::Annotation(definition)) => &definition.params,
+        _ => &[],
+    }
+}
+
+/// Pairs each argument with the name of its parameter. A positional argument takes the name of
+/// the parameter at its position.
+#[must_use]
+pub fn resolved_arguments<'a>(ctx: &'a Context, annotation: &'a Ann) -> Vec<ResolvedArgument<'a>> {
+    let params = annotation_parameters(ctx, annotation);
+    annotation
+        .args
+        .iter()
+        .enumerate()
+        .map(|(index, argument)| {
+            let param = if argument.ident.name.is_empty() {
+                params.get(index)
+            } else {
+                params
+                    .iter()
+                    .find(|param| param.ident.name == argument.ident.name)
+            };
+            ResolvedArgument {
+                name: param.map_or(argument.ident.name.as_str(), |param| &param.ident.name),
+                argument,
+                is_default: param
+                    .is_some_and(|param| param.default.as_ref() == Some(&argument.value)),
+            }
+        })
+        .collect()
+}
+
+/// Returns the first argument of a builtin annotation when its parameter is the only one without
+/// a default and every other argument has its default value.
+#[must_use]
+pub fn single_value_argument<'a>(ctx: &Context, annotation: &'a Ann) -> Option<&'a AnnArg> {
+    builtin_annotation_def(ctx, annotation)?;
+    let (first, rest) = annotation_parameters(ctx, annotation).split_first()?;
+    let (value, others) = annotation.args.split_first()?;
+    let is_first = value.ident.name.is_empty() || value.ident.name == first.ident.name;
+    (first.default.is_none()
+        && is_first
+        && others.len() == rest.len()
+        && rest
+            .iter()
+            .zip(others)
+            .all(|(param, argument)| param.default.as_ref() == Some(&argument.value)))
+    .then_some(value)
 }
 
 #[must_use]

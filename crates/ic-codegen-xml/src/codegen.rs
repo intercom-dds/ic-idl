@@ -35,7 +35,7 @@ use ic_hir::hir::{
 };
 use ic_hir_analysis::annotation::{
     Extensibility, MemberLike, extensibility, is_external, is_key, is_must_understand, is_nested,
-    is_non_serialized, is_optional,
+    is_non_serialized, is_optional, resolved_arguments, single_value_argument,
 };
 use ic_hir_analysis::member_id::{Autoid, effective_autoid};
 use ic_vfs::{FileId, SourceMap};
@@ -339,9 +339,13 @@ impl<'a> XmlGen<'a> {
             }
 
             w.element("annotate", &[("name", &ann.ident.name)], |w| {
-                for arg in &ann.args {
-                    let value = self.format_numeric(&arg.value);
-                    w.empty_element("member", &[("name", &arg.ident.name), ("value", &value)]);
+                let single = single_value_argument(&self.hir.context, ann);
+                for arg in resolved_arguments(&self.hir.context, ann) {
+                    if single.is_some_and(|single| !std::ptr::eq(single, arg.argument)) {
+                        continue;
+                    }
+                    let value = self.format_numeric(&arg.argument.value);
+                    w.empty_element("member", &[("name", arg.name), ("value", &value)]);
                 }
             });
         }

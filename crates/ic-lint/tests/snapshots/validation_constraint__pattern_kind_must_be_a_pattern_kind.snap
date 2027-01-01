@@ -1,0 +1,11 @@
+---
+source: crates/ic-lint/tests/validation_constraint.rs
+expression: test_lint_hir(source)
+---
+⨯ validation-constraint: @ext::pattern kind must be ECMA262, PYTHON, or XSD
+  @ test.idl:3:32
+
+ 2 │ struct Foo {
+ 3 │     @ext::pattern(value = "a", kind = 7) string code;
+   │                                ˆˆˆˆ not a pattern kind
+ 4 │ };

@@ -1,0 +1,26 @@
+---
+source: crates/ic-lint/tests/validation_constraint.rs
+expression: test_lint_hir(source)
+---
+⨯ validation-constraint: @ext::min_length value (9) is greater than @ext::max_length value (2)
+  @ test.idl:7:6
+
+ 6 │ struct Foo {
+ 7 │     @ext::min_length(MIN_LENGTH) @ext::max_length(MAX_LENGTH) string name;
+   │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ              ˆˆˆˆˆˆˆˆˆˆˆˆˆˆˆ @ext::max_length here
+   │      └─ @ext::min_length here
+ 8 │     @ext::min_items(ITEMS) sequence<long, 3> readings;
+ 9 │ };
+
+  ? ensure @ext::min_length is less than or equal to @ext::max_length
+
+⨯ validation-constraint: @ext::min_items value (5) exceeds the sequence bound (3)
+  @ test.idl:8:6
+
+  6 │ struct Foo {
+  7 │     @ext::min_length(MIN_LENGTH) @ext::max_length(MAX_LENGTH) string name;
+  8 │     @ext::min_items(ITEMS) sequence<long, 3> readings;
+    │      ˆˆˆˆˆˆˆˆˆˆˆˆˆˆ no value of the sequence type can satisfy this
+  9 │ };
+
+  ? raise the sequence bound or lower @ext::min_items

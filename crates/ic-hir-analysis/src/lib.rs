@@ -26,6 +26,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 pub mod annotation;
+pub mod constraint;
 pub mod enum_value;
 pub mod member_id;
 pub mod numeric;

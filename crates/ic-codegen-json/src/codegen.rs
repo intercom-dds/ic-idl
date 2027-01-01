@@ -25,7 +25,7 @@
 // OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use ic_emit::File;
 use ic_hir::ResolvedGraph;
@@ -36,6 +36,7 @@ use ic_hir::hir::{
 };
 use ic_hir_analysis::annotation::{
     Extensibility, doc, extensibility, is_default_literal, is_extensibility_annotation,
+    resolved_arguments, single_value_argument,
 };
 use ic_vfs::{FileId, SourceMap};
 use intercom_cts::json::{self, Value};
@@ -499,6 +500,7 @@ impl<'a> JsonGen<'a> {
         annotations: impl IntoIterator<Item = &'b Ann>,
     ) -> BTreeMap<String, Value> {
         let mut out = BTreeMap::new();
+        let mut repeated = HashSet::new();
 
         for ann in annotations {
             let scoped_name = if let Some(def_id) = ann.def_id {
@@ -509,13 +511,14 @@ impl<'a> JsonGen<'a> {
 
             let value = if ann.args.is_empty() {
                 Value::Object(BTreeMap::new())
+            } else if let Some(arg) = single_value_argument(&self.hir.context, ann) {
+                self.format_ann_value(arg)
             } else if ann.args.len() == 1 {
                 self.format_ann_value(&ann.args[0])
             } else {
-                let args = ann
-                    .args
-                    .iter()
-                    .map(|arg| (arg.ident.name.clone(), self.format_ann_value(arg)))
+                let args = resolved_arguments(&self.hir.context, ann)
+                    .into_iter()
+                    .map(|arg| (arg.name.to_string(), self.format_ann_value(arg.argument)))
                     .collect();
                 Value::Object(args)
             };
@@ -528,7 +531,16 @@ impl<'a> JsonGen<'a> {
                 continue;
             }
 
-            out.insert(scoped_name, value);
+            if repeated.contains(&scoped_name) {
+                if let Some(Value::Array(applications)) = out.get_mut(&scoped_name) {
+                    applications.push(value);
+                }
+            } else if let Some(first) = out.remove(&scoped_name) {
+                repeated.insert(scoped_name.clone());
+                out.insert(scoped_name, Value::Array(vec![first, value]));
+            } else {
+                out.insert(scoped_name, value);
+            }
         }
 
         out
